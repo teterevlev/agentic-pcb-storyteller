@@ -1,57 +1,81 @@
 # agents-pcb-describer-v2
 
-LangGraph-пайплайн: анализ BOM → бриф → топология → статья.
+Анализ BOM → бриф → топология → статья. Два процесса: **интерфейс** (одноразовый) и **воркер** (drain очереди), общее состояние в SQLite.
 
-## Поток
+## Архитектура
 
-1. Research / Compare / Probe
-2. **synthesize_article_brief** — досбор для §1–§3 (проект, задача, устройство, объект; архитектура из contradiction; functional_chain из synergy + open question)
-3. Topology problems → **critique** (не дублировать архитектуру; secondary или regen) → solutions
-4. **generate_article** — текст по плану §1–§5
-5. report
+1. `pcb-ui submit` создаёт job в SQLite и spawn’ит воркер.
+2. Воркер прогоняет этапы, пишет артефакты; в HITL-режиме кладёт вопросы в БД и ставит job в `waiting_hitl`.
+3. `pcb-ui questions` / `answer` — человек отвечает; UI снова spawn’ит воркер.
+4. После ответа на вопрос 4 воркер пишет article/report → `done`.
+5. `pcb-ui results` читает итог.
 
-Опциональный вход для §1: `project_hint`, `task_hint`, `device_hint`, `object_hint`.
+По умолчанию `submit` — **auto**: воркер всегда берёт primary, пользователя не спрашивает. HITL включается явно: `--hitl`.
 
-## Запуск
-
-### LangGraph Studio
+## Установка
 
 ```bash
 source .venv/bin/activate
-langgraph dev
+pip install -e ".[dev]"
+# .env: OPENAI_API_KEY, модели (см. .env.example)
 ```
 
-### Консоль
+БД по умолчанию: `data/pcb.db` (или `PCB_DB` / `--db`).
+
+## Команды
 
 ```bash
-source .venv/bin/activate
-pip install -e .
-
-# авто-выбор вариантов (как в Studio)
-python -m agent.cli L297 L298 ISO1450 STM32F303 \
+# auto (по умолчанию): primary без вопросов + spawn воркера
+pcb-ui submit L297 L298 ISO1450 STM32F303 \
   --project "система управления узлом поворота колеса робота" \
   --task "точное позиционирование привода" \
   --device "модуль управления шаговым приводом" \
   --object "шаговый привод / узел поворота колеса"
 
-# HITL: на ключевых шагах — номер варианта или свой текст
-python -m agent.cli --hitl L297 L298 ISO1450 STM32F303 \
+# HITL: вопросы пользователю
+pcb-ui submit --hitl L297 L298 ISO1450 STM32F303 \
   --project "..." --task "..." --device "..." --object "..."
+
+# неотвеченные вопросы (с контекстом job / BOM)
+pcb-ui questions
+
+# ответ: номер варианта (1-based) или свой текст
+pcb-ui answer <question_id> --index 1
+pcb-ui answer <question_id> --text "своя формулировка"
+
+# статус и результаты
+pcb-ui status
+pcb-ui results [job_id]
+pcb-ui results [job_id] --article-only
+
+# воркер вручную (обычно не нужно — UI сам spawn’ит)
+pcb-worker --db data/pcb.db
 ```
 
-Точки HITL: сначала собираются кандидаты, затем **одним блоком** вопросы 1–3
-(гипотеза цели, open question, топологическая проблема); вопрос 4 (решение)
-задаётся отдельно после ответа на 3.
+Точки HITL: вопросы 1–3 (intent, open question, topology problem) после сбора кандидатов; вопрос 4 (solution) — после ответа на 3.
 
-## Вход
+## LangGraph Studio
 
-```json
-{
-  "part_numbers": ["L297", "L298", "ISO1450", "STM32F303"],
-  "project_hint": "система управления узлом поворота колеса робота",
-  "task_hint": "точное позиционирование привода",
-  "device_hint": "модуль управления шаговым приводом",
-  "object_hint": "шаговый привод / узел поворота колеса",
-  "hitl": false
-}
+```bash
+langgraph dev
+```
+
+Граф в Studio — auto-путь (без SQLite HITL). HITL — через `pcb-ui` / `pcb-worker`.
+
+## Модули
+
+| Модуль | Роль |
+|--------|------|
+| `agent/models.py` | схемы |
+| `agent/research|compare|probe|topology|article|report` | этапы |
+| `agent/hitl_logic.py` | выбор primary без interrupt |
+| `agent/pipeline.py` | оркестрация для воркера |
+| `agent/db.py` | SQLite |
+| `agent/worker.py` / `agent/ui.py` | процессы |
+| `agent/graph.py` | wiring для Studio |
+
+## Тесты
+
+```bash
+pytest
 ```

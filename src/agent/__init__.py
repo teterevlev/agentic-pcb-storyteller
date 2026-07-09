@@ -1,4 +1,4 @@
-"""Agent package for LangGraph Studio."""
+"""Agent package for LangGraph Studio and CLI."""
 
 from agent.graph import build_graph, graph
 

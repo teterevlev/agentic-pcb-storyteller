@@ -1,0 +1,100 @@
+"""SQLite CRUD tests."""
+
+from pathlib import Path
+
+from agent import db
+
+
+def test_job_lifecycle(tmp_path: Path):
+    path = tmp_path / "t.db"
+    job = db.create_job(
+        ["L297", "L298"],
+        project_hint="proj",
+        auto=False,
+        path=path,
+    )
+    assert job.status == "queued"
+    claimed = db.claim_next_queued_job(path=path)
+    assert claimed is not None
+    assert claimed.id == job.id
+    assert claimed.status == "running"
+    assert db.claim_next_queued_job(path=path) is None
+
+    db.save_artifact(job.id, "report", "hello", path=path)
+    assert db.get_artifact(job.id, "report", path=path) == "hello"
+
+    db.update_job(job.id, status="done", path=path)
+    got = db.get_job(job.id, path=path)
+    assert got is not None
+    assert got.status == "done"
+
+
+def test_questions_answer(tmp_path: Path):
+    path = tmp_path / "t.db"
+    job = db.create_job(["A", "B"], path=path)
+    created = db.enqueue_questions(
+        job.id,
+        [
+            {
+                "kind": "intent_hypothesis",
+                "title": "1",
+                "prompt": "pick",
+                "options": ["x", "y", "z"],
+            }
+        ],
+        context={"job_id": job.id, "part_numbers": ["A", "B"]},
+        path=path,
+    )
+    assert len(created) == 1
+    pending = db.list_pending_questions(path=path)
+    assert len(pending) == 1
+    answered = db.answer_question(created[0].id, index=2, path=path)
+    assert answered.status == "answered"
+    assert answered.answer_text == "y"
+    assert answered.answer_mode == "index"
+    assert db.list_pending_questions(path=path) == []
+
+    custom = db.enqueue_questions(
+        job.id,
+        [{"kind": "topology_solution", "title": "4", "prompt": "p", "options": ["s1", "s2", "s3"]}],
+        path=path,
+    )
+    ans = db.answer_question(custom[0].id, text="своё решение", path=path)
+    assert ans.answer_mode == "custom"
+    assert ans.answer_text == "своё решение"
+
+
+def test_resumable_jobs(tmp_path: Path):
+    path = tmp_path / "t.db"
+    job = db.create_job(["A", "B"], path=path)
+    db.update_job(job.id, status="waiting_hitl", state={"x": 1}, path=path)
+    qs = db.enqueue_questions(
+        job.id,
+        [{"kind": "intent_hypothesis", "title": "t", "prompt": "p", "options": ["a", "b", "c"]}],
+        batch_id="batch1",
+        path=path,
+    )
+    assert db.find_resumable_jobs(path=path) == []
+    db.answer_question(qs[0].id, index=1, path=path)
+    resumable = db.find_resumable_jobs(path=path)
+    assert len(resumable) == 1
+    assert resumable[0].id == job.id
+
+
+def test_answers_as_hitl_payload(tmp_path: Path):
+    path = tmp_path / "t.db"
+    job = db.create_job(["A"], path=path)
+    qs = db.enqueue_questions(
+        job.id,
+        [
+            {"kind": "intent_hypothesis", "title": "t", "prompt": "p", "options": ["a", "b"]},
+            {"kind": "topology_problem", "title": "t2", "prompt": "p", "options": ["p1", "p2"]},
+        ],
+        path=path,
+    )
+    db.answer_question(qs[0].id, index=1, path=path)
+    db.answer_question(qs[1].id, text="custom p", path=path)
+    answered = [q for q in db.questions_for_job(job.id, path=path) if q.status == "answered"]
+    payload = db.answers_as_hitl_payload(answered)
+    assert payload["answers"]["intent_hypothesis"]["mode"] == "index"
+    assert payload["answers"]["topology_problem"]["text"] == "custom p"

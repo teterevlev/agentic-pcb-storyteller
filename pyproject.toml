@@ -1,7 +1,7 @@
 [project]
 name = "agents-pcb-describer-v2"
 version = "0.1.0"
-description = "LangGraph Studio agent with OpenAI API"
+description = "LangGraph PCB BOM analysis: UI + worker + SQLite"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -12,11 +12,14 @@ dependencies = [
 ]
 
 [project.scripts]
+pcb-ui = "agent.ui:main"
+pcb-worker = "agent.worker:main"
 pcb-describe = "agent.cli:main"
 
 [project.optional-dependencies]
 dev = [
     "langgraph-cli[inmem]>=0.4.14",
+    "pytest>=8.0",
 ]
 
 [build-system]
@@ -28,3 +31,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "*" = ["py.typed"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

@@ -1,4 +1,4 @@
-"""python -m agent → CLI."""
+"""python -m agent → UI help / submit."""
 
 from agent.cli import main
 

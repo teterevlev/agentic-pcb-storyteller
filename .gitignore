@@ -45,6 +45,12 @@ ENV/
 *.db
 *.sqlite
 *.sqlite3
+*.db-wal
+*.db-shm
+*.worker.lock
+
+# Local data
+data/
 
 # IDE / OS
 .idea/
