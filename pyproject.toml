@@ -1,0 +1,30 @@
+[project]
+name = "agents-pcb-describer-v2"
+version = "0.1.0"
+description = "LangGraph Studio agent with OpenAI API"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "langgraph>=1.0.0",
+    "langchain>=1.0.0",
+    "langchain-openai>=0.3.0",
+    "python-dotenv>=1.0.1",
+]
+
+[project.scripts]
+pcb-describe = "agent.cli:main"
+
+[project.optional-dependencies]
+dev = [
+    "langgraph-cli[inmem]>=0.4.14",
+]
+
+[build-system]
+requires = ["setuptools>=73.0.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"*" = ["py.typed"]
