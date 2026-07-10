@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Jobs — PCB Console{% endblock %}
+{% block content %}
+<h1>Jobs</h1>
+<p class="muted">
+  <a href="/jobs/new">+ Новый job</a>
+  · <a href="/questions">Вопросы{% if pending_n %} ({{ pending_n }}){% endif %}</a>
+</p>
+<div class="card">
+  {% if not jobs %}
+  <p class="muted">Пока нет jobs.</p>
+  {% else %}
+  <table class="table">
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Status</th>
+        <th>Mode</th>
+        <th>Parts</th>
+        <th>Updated</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for j in jobs %}
+      <tr>
+        <td><a href="/jobs/{{ j.id }}">{{ j.id[:8] }}…</a></td>
+        <td><span class="badge {{ j.status }}">{{ j.status }}</span></td>
+        <td>{% if j.auto %}auto{% else %}hitl{% endif %}</td>
+        <td>{{ j.part_numbers | join(', ') }}</td>
+        <td class="muted">{{ j.updated_at | ts }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+{% endblock %}

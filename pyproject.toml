@@ -9,12 +9,18 @@ dependencies = [
     "langchain>=1.0.0",
     "langchain-openai>=0.3.0",
     "python-dotenv>=1.0.1",
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "jinja2>=3.1.0",
+    "python-multipart>=0.0.9",
+    "itsdangerous>=2.1.0",
 ]
 
 [project.scripts]
 pcb-ui = "agent.ui:main"
 pcb-worker = "agent.worker:main"
 pcb-describe = "agent.cli:main"
+pcb-web = "agent.web.app:main"
 
 [project.optional-dependencies]
 dev = [

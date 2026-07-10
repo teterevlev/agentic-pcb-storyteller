@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Job {{ job.id[:8] }} — PCB Console{% endblock %}
+{% block content %}
+<h1>Job {{ job.id[:8] }}…</h1>
+<p>
+  <span class="badge {{ job.status }}">{{ job.status }}</span>
+  · {% if job.auto %}auto{% else %}hitl{% endif %}
+  · <span class="muted">{{ job.updated_at | ts }}</span>
+</p>
+
+<div class="card">
+  <h2>Вход</h2>
+  <p><strong>Parts:</strong> {{ job.part_numbers | join(', ') }}</p>
+  <p class="muted">
+    project: {{ job.project_hint or '—' }}<br>
+    task: {{ job.task_hint or '—' }}<br>
+    device: {{ job.device_hint or '—' }}<br>
+    object: {{ job.object_hint or '—' }}
+  </p>
+  {% if job.error %}
+  <h3 class="error">Error</h3>
+  <pre class="pre">{{ job.error }}</pre>
+  {% endif %}
+</div>
+
+{% if article_text %}
+<div class="card">
+  <h2>Article</h2>
+  <pre class="pre">{{ article_text }}</pre>
+</div>
+{% endif %}
+
+{% if report %}
+<details class="card" open>
+  <summary>Report</summary>
+  <pre class="pre">{{ report }}</pre>
+</details>
+{% endif %}
+
+<div class="card">
+  <h2>Questions</h2>
+  {% if not questions %}
+  <p class="muted">Нет вопросов по этому job.</p>
+  {% else %}
+  <ul>
+    {% for q in questions %}
+    <li>
+      <span class="badge {{ q.status }}">{{ q.status }}</span>
+      {{ q.step }} — {{ q.title }}
+      {% if q.answer_text %}<br><span class="muted">→ {{ q.answer_text }}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Артефакты</h2>
+  {% if not artifacts %}
+  <p class="muted">Пока пусто — воркер ещё работает.</p>
+  {% endif %}
+  {% for a in artifacts %}
+  <details>
+    <summary>{{ a.stage }} <span class="muted">{{ a.created_at | ts }}</span></summary>
+    <pre class="pre">{{ a.pretty }}</pre>
+  </details>
+  {% endfor %}
+</div>
+
+<p><a href="/jobs/{{ job.id }}">Обновить</a> · <a href="/">К списку</a></p>
+{% endblock %}

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from agent.hitl_logic import _hitl_enabled
-from agent.llm import MAX_TOPOLOGY_REGENS, WRITING_STYLE, compare_model
+from agent.llm import MAX_TOPOLOGY_REGENS, compare_model
 from agent.models import GraphState, TopologyCritique, TopologyProblemSet, TopologySolutionSet
+from agent.prompts import render
 from agent.research import _ordered_profiles
+
 
 def route_after_article_brief(state: GraphState) -> str:
     """После первого брифа — топология; после HITL 1–3 — сразу solutions."""
@@ -56,7 +58,7 @@ def identify_topology_problems(state: GraphState) -> dict:
     forbidden = ""
     if brief is not None:
         forbidden = (
-            "Уже описано в архитектуре (НЕ делать primary problem):\n"
+            "\n\nУже описано в архитектуре (НЕ делать primary problem):\n"
             + "\n".join(f"- {x}" for x in brief.architecture_topics_forbidden_in_problem)
             + f"\n\nАрхитектурный текст (не дублировать):\n{brief.functional_chain}"
         )
@@ -69,37 +71,19 @@ def identify_topology_problems(state: GraphState) -> dict:
         [
             {
                 "role": "system",
-                "content": (
-                    "Ты инженер по разводке печатных плат. "
-                    "Сформулируй технические проблемы топологии / компоновки платы.\n\n"
-                    f"{WRITING_STYLE}\n\n"
-                    "Нужно: 1 основная проблема + 2 дополнительные.\n"
-                    "Только формулировки проблем — без решений и без рекомендаций.\n\n"
-                    "Главный вход — два факта:\n"
-                    "1) Synergy: как компоненты связаны по ролям;\n"
-                    "2) Open question primary hypothesis: какой ещё домен/"
-                    "интерфейс присутствует на той же плате.\n"
-                    "Primary обязан следовать из их ОДНОВРЕМЕННОГО присутствия "
-                    "на одной плате.\n"
-                    "Предпочитай язык функциональных узлов и топологии "
-                    "(зоны, трассы, размещение, тепло, изоляция доменов), "
-                    "а не пересказ «какой чип за что отвечает».\n"
-                    "Не выдумывай компоненты вне списка. Пиши по-русски."
-                ),
+                "content": render("topology.problems.system"),
             },
             {
                 "role": "user",
-                "content": (
-                    f"Компоненты: {', '.join(comparison.components)}\n\n"
-                    f"## Synergy (primary)\n"
-                    f"{synergy.title}\n{synergy.explanation}\n\n"
-                    f"## Open question primary hypothesis\n"
-                    f"{open_primary or 'нет'}\n\n"
-                    f"## Component research (optional background)\n"
-                    + "\n\n".join(layout_hints)
-                    + (f"\n\n{forbidden}" if forbidden else "")
-                    + feedback_block
-                    + "\n\nСформулируй topology problems: primary + 2 secondary."
+                "content": render(
+                    "topology.problems.user",
+                    components=", ".join(comparison.components),
+                    synergy_title=synergy.title,
+                    synergy_explanation=synergy.explanation,
+                    open_primary=open_primary or "нет",
+                    layout_hints="\n\n".join(layout_hints),
+                    forbidden=forbidden,
+                    feedback_block=feedback_block,
                 ),
             },
         ]
@@ -124,31 +108,19 @@ def critique_topology_vs_architecture(state: GraphState) -> dict:
         [
             {
                 "role": "system",
-                "content": (
-                    "Ты критик структуры инженерного текста.\n"
-                    "Проверь, не дублирует ли topology problem.primary "
-                    "описание архитектуры (functional_chain / forbidden topics).\n\n"
-                    "Дубль = пересказ «кто чем управляет / какой чип зачем» "
-                    "вместо новой инженерной боли компоновки/трассировки/зон.\n"
-                    "Если primary дубль, но secondary[i] лучше — "
-                    "prefer_secondary_index = i.\n"
-                    "Если оба secondary тоже слабые — prefer_secondary_index=null "
-                    "и regen_hint: куда сместить фокус.\n"
-                    "ok=true только если primary genuinely про топологию и "
-                    "не повторяет архитектуру."
-                ),
+                "content": render("topology.critique.system"),
             },
             {
                 "role": "user",
-                "content": (
-                    f"Архитектура (functional_chain):\n{brief.functional_chain}\n\n"
-                    "Forbidden topics:\n"
-                    + "\n".join(
+                "content": render(
+                    "topology.critique.user",
+                    functional_chain=brief.functional_chain,
+                    forbidden_topics="\n".join(
                         f"- {x}" for x in brief.architecture_topics_forbidden_in_problem
-                    )
-                    + f"\n\nTopology primary:\n{problems.primary}\n"
-                    f"Secondary 0:\n{problems.secondary[0]}\n"
-                    f"Secondary 1:\n{problems.secondary[1]}"
+                    ),
+                    topology_primary=problems.primary,
+                    secondary_0=problems.secondary[0],
+                    secondary_1=problems.secondary[1],
                 ),
             },
         ]
@@ -206,33 +178,18 @@ def propose_topology_solutions(state: GraphState) -> dict:
         [
             {
                 "role": "system",
-                "content": (
-                    "Ты инженер по разводке печатных плат. "
-                    "Для ОДНОЙ основной топологической проблемы предложи "
-                    "три ВАРИАНТА решения: primary + 2 secondary.\n\n"
-                    f"{WRITING_STYLE}\n\n"
-                    "Важно:\n"
-                    "- primary — один цельный основной подход (1–2 предложения), "
-                    "не перечисление трёх разных мер;\n"
-                    "- secondary — два альтернативных подхода, а не дополнения "
-                    "к primary;\n"
-                    "- не повторяй формулировку проблемы;\n"
-                    "- решай только primary problem.\n"
-                    "Пиши по-русски, конкретно."
-                ),
+                "content": render("topology.solutions.system"),
             },
             {
                 "role": "user",
-                "content": (
-                    f"Компоненты:\n{brief_lines}\n\n"
-                    f"Synergy: {comparison.synergies.primary.explanation}\n"
-                    f"Open question hypothesis: {open_line}\n\n"
-                    f"Основная топологическая проблема:\n{problems.primary}\n\n"
-                    "Верни primary (один основной подход) и 2 secondary "
-                    "(альтернативы)."
+                "content": render(
+                    "topology.solutions.user",
+                    brief_lines=brief_lines,
+                    synergy_explanation=comparison.synergies.primary.explanation,
+                    open_line=open_line,
+                    problem_primary=problems.primary,
                 ),
             },
         ]
     )
     return {"topology_solutions": solutions}
-

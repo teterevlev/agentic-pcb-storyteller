@@ -16,6 +16,7 @@ from agent.models import (
     OpenQuestion,
     ProbeResult,
 )
+from agent.prompts import render
 from agent.research import _format_profile, _ordered_profiles
 
 _GENERIC_PURPOSE_TOKENS = {
@@ -192,44 +193,17 @@ def _ground_hypotheses_for_question(
         [
             {
                 "role": "system",
-                "content": (
-                    "Ты проверяешь гипотезы на согласованность с research-профилем.\n\n"
-                    "Жёсткое правило: гипотеза по компоненту TARGET обязана быть "
-                    "совместима с его type и purpose.\n\n"
-                    "Универсальный тест:\n"
-                    "1) Из purpose/type TARGET извлеки КОНКРЕТНЫЙ класс связи/"
-                    "интерфейса/роли (не «цифровой сигнал вообще»).\n"
-                    "2) Гипотеза допустима, только если продолжает этот же класс.\n"
-                    "3) Если purpose TARGET называет конкретный интерфейс/домен "
-                    "(шина, протокол, тип линии), primary-гипотеза должна "
-                    "сохранять этот якорь; гипотеза, где якорь исчез и остались "
-                    "только соседи из BOM — скорее всего false.\n"
-                    "4) Гипотеза «TARGET между A и B»: проверь purpose A и B. "
-                    "Если у соседа другой класс интерфейса/роли, чем у TARGET "
-                    "(например контроллер шаговика STEP/DIR vs изолятор "
-                    "конкретной шины данных) — compatible_with_profile=false.\n"
-                    "5) Соседство в BOM само по себе НЕ основание для primary.\n"
-                    "6) MCU может быть одним концом; второй конец всё равно "
-                    "должен стыковаться с purpose TARGET.\n"
-                    "7) ЗАПРЕЩЕНО добавлять в гипотезу интерфейсы/протоколы, "
-                    "которых нет в профиле TARGET "
-                    "(если в purpose только RS-485 — нельзя писать CAN/USB/Ethernet).\n\n"
-                    "Сгенерируй 4–6 items, включая заведомо плохие с "
-                    "compatible_with_profile=false, если они напрашиваются из BOM. "
-                    "Пиши по-русски."
-                ),
+                "content": render("probe.hyp_gen.system"),
             },
             {
                 "role": "user",
-                "content": (
-                    f"Вопрос: {question.question}\n"
-                    f"Слот: {question.missing_slot}\n"
-                    f"Source claim: {question.source_claim}\n\n"
-                    f"## TARGET profile (жёсткий контекст)\n{target_brief}\n\n"
-                    f"## Соседи в BOM\n{others_brief}\n\n"
-                    "Верни кандидатов гипотез с grounds_in_profile, "
-                    "compatible_with_profile и plausibility. "
-                    "Primary-кандидаты должны сохранять якорь из purpose TARGET."
+                "content": render(
+                    "probe.hyp_gen.user",
+                    question=question.question,
+                    missing_slot=question.missing_slot,
+                    source_claim=question.source_claim,
+                    target_brief=target_brief,
+                    others_brief=others_brief,
                 ),
             },
         ]
@@ -237,40 +211,25 @@ def _ground_hypotheses_for_question(
 
     # Независимый critic: ещё раз проверить каждую гипотезу против purpose TARGET.
     critic = probe_model.with_structured_output(HypothesisVerdictSet)
+    hypotheses_block = "\n".join(
+        f"{i}. {h.text}\n"
+        f"   self_grounds: {h.grounds_in_profile}\n"
+        f"   self_compatible: {h.compatible_with_profile}"
+        for i, h in enumerate(raw.items, 1)
+    )
     verdicts = critic.invoke(
         [
             {
                 "role": "system",
-                "content": (
-                    "Ты строгий critic согласованности гипотез с профилем TARGET.\n"
-                    "Для каждой гипотезы реши compatible=true/false.\n\n"
-                    "Сначала одной фразой зафиксируй якорь TARGET = "
-                    "конкретный класс интерфейса/роли из его purpose/type.\n\n"
-                    "compatible=false, если:\n"
-                    "- гипотеза теряет якорь TARGET и подменяет его соседством в BOM;\n"
-                    "- гипотеза связывает TARGET с соседом другого класса "
-                    "интерфейса/роли, чем якорь TARGET;\n"
-                    "- гипотеза требует от TARGET роль, которой нет в профиле;\n"
-                    "- гипотеза добавляет интерфейс/протокол, которого нет "
-                    "в type/purpose/key_characteristics TARGET "
-                    "(пример: в профиле RS-485, а в гипотезе появился CAN).\n\n"
-                    "compatible=true только если гипотеза продолжает якорь TARGET "
-                    "и не вводит лишние интерфейсы.\n"
-                    "При сомнении — false. По-русски в reason."
-                ),
+                "content": render("probe.hyp_critic.system"),
             },
             {
                 "role": "user",
-                "content": (
-                    f"TARGET:\n{target_brief}\n\n"
-                    f"Соседи:\n{others_brief}\n\n"
-                    "Гипотезы:\n"
-                    + "\n".join(
-                        f"{i}. {h.text}\n"
-                        f"   self_grounds: {h.grounds_in_profile}\n"
-                        f"   self_compatible: {h.compatible_with_profile}"
-                        for i, h in enumerate(raw.items, 1)
-                    )
+                "content": render(
+                    "probe.hyp_critic.user",
+                    target_brief=target_brief,
+                    others_brief=others_brief,
+                    hypotheses_block=hypotheses_block,
                 ),
             },
         ]
@@ -357,30 +316,19 @@ def _ground_hypotheses_for_question(
         [
             {
                 "role": "system",
-                "content": (
-                    "Дай ровно 3 гипотезы ответа на вопрос. "
-                    "Каждая ОБЯЗАНА опираться на type/purpose TARGET и сохранять "
-                    "его конкретный якорь интерфейса/роли, если он есть. "
-                    "ЗАПРЕЩЕНО добавлять интерфейсы/протоколы, которых нет "
-                    "в профиле TARGET (нельзя дописывать CAN, USB, Ethernet и т.п., "
-                    "если в профиле только RS-485). "
-                    "Запрещено повторять отклонённые гипотезы. "
-                    "Запрещено связывать TARGET с соседом, чей purpose "
-                    "другого класса интерфейса/роли, чем у TARGET. "
-                    "Primary — самая согласованная с профилем TARGET. "
-                    "По-русски."
-                ),
+                "content": render("probe.hyp_refill.system"),
             },
             {
                 "role": "user",
-                "content": (
-                    f"Вопрос: {question.question}\n\n"
-                    f"TARGET:\n{target_brief}\n\n"
-                    f"{anchors_line}\n"
-                    f"{allowed_line}\n\n"
-                    f"Соседи:\n{others_brief}\n\n"
-                    f"Уже совместимые:\n{kept_block}\n\n"
-                    f"Отклонённые (не повторять):\n{rejected_block}"
+                "content": render(
+                    "probe.hyp_refill.user",
+                    question=question.question,
+                    target_brief=target_brief,
+                    anchors_line=anchors_line,
+                    allowed_line=allowed_line,
+                    others_brief=others_brief,
+                    kept_block=kept_block,
+                    rejected_block=rejected_block,
                 ),
             },
         ]
@@ -459,42 +407,20 @@ def probe_open_questions(state: GraphState) -> dict:
         [
             {
                 "role": "system",
-                "content": (
-                    "Ты инженер, который ловит недосказанные утверждения в системном анализе BOM.\n\n"
-                    "Цель: найти утверждения, где названа функция/роль, но не заполнены "
-                    "обязательные аргументы связи. Классический пример:\n"
-                    "«ISO1450 обеспечивает гальваническую развязку» — не сказано "
-                    "между какими двумя доменами.\n\n"
-                    "Ищи ненасыщенные реляционные claims, особенно в synergies:\n"
-                    "- between_domains / for_what / boundary / relative_to\n\n"
-                    "Не задавай слабые вопросы (корпус, цена, datasheet).\n\n"
-                    "Оценка quality 1–5: 5 = определяет топологию/границу доменов.\n\n"
-                    "Стратегия выбора target_part:\n"
-                    "1) Дыры в формулировках synergies/contradictions.\n"
-                    "2) Предпочитай компоненты вне contradictions (untouched).\n"
-                    "3) Если quality < порога — fallback на untouched, from_fallback=true.\n"
-                    "4) selected только если quality >= порога.\n\n"
-                    "Для hypotheses на этом шаге можно дать черновик; "
-                    "финальные гипотезы будут пересобраны с grounding в профиль TARGET. "
-                    "Уже сейчас не предлагай primary, который противоречит "
-                    "type/purpose TARGET из Profiles.\n"
-                    "Пиши строго по-русски."
-                ),
+                "content": render("probe.main.system"),
             },
             {
                 "role": "user",
-                "content": (
-                    f"Компоненты: {', '.join(comparison.components)}\n"
-                    f"Задеты contradictions: {', '.join(sorted(touched)) or '—'}\n"
-                    f"Не задеты contradictions (приоритет fallback): "
-                    f"{', '.join(untouched) or '—'}\n"
-                    f"Порог quality для selected: {MIN_QUESTION_QUALITY}\n"
-                    f"Реляционные компоненты: "
-                    f"{'; '.join(relational_hints) or 'нет явных'}\n\n"
-                    f"## Synergies\n{synergy_text}\n\n"
-                    f"## Contradiction\n{contradiction_text}\n\n"
-                    f"## Profiles\n{profiles_text}\n\n"
-                    "Сгенерируй 2–5 candidates, выбери selected, заполни notes."
+                "content": render(
+                    "probe.main.user",
+                    components=", ".join(comparison.components),
+                    touched=", ".join(sorted(touched)) or "—",
+                    untouched=", ".join(untouched) or "—",
+                    min_quality=MIN_QUESTION_QUALITY,
+                    relational_hints="; ".join(relational_hints) or "нет явных",
+                    synergy_text=synergy_text,
+                    contradiction_text=contradiction_text,
+                    profiles_text=profiles_text,
                 ),
             },
         ]

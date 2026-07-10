@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Questions — PCB Console{% endblock %}
+{% block content %}
+<h1>Неотвеченные вопросы</h1>
+{% if not items %}
+<div class="card"><p class="muted">Очередь пуста.</p></div>
+{% endif %}
+
+{% for item in items %}
+{% set q = item.q %}
+{% set job = item.job %}
+<div class="card">
+  <p class="muted">
+    job <a href="/jobs/{{ q.job_id }}">{{ q.job_id[:8] }}…</a>
+    · {{ job.part_numbers | join(', ') if job else '?' }}
+    {% if job and job.project_hint %} · {{ job.project_hint }}{% endif %}
+  </p>
+  <h2>{{ q.title or q.step }}</h2>
+  {% if q.prompt %}<p>{{ q.prompt }}</p>{% endif %}
+  {% if q.context.get('contradiction_title') %}
+  <p class="muted">contradiction: {{ q.context.contradiction_title }}</p>
+  {% endif %}
+  {% if q.context.get('problem') %}
+  <p class="muted">problem: {{ q.context.problem }}</p>
+  {% endif %}
+
+  <form method="post" action="/questions/{{ q.id }}/answer">
+    {% for opt in q.options %}
+    <div class="q-opt">
+      <label>
+        <input type="radio" name="index" value="{{ loop.index }}" {% if loop.first %}checked{% endif %}>
+        [{{ loop.index }}] {{ opt }}
+      </label>
+    </div>
+    {% endfor %}
+    <label>Или свой текст</label>
+    <input type="text" name="text" placeholder="свой вариант (перекроет номер, если заполнен)">
+    <div class="actions">
+      <button class="btn" type="submit">Ответить</button>
+    </div>
+  </form>
+</div>
+{% endfor %}
+{% endblock %}

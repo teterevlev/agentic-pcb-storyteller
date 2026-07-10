@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Prompts — PCB Console{% endblock %}
+{% block content %}
+<h1>Промпты агентов</h1>
+<p class="muted">Редактируется текст system/user. Схемы и структура пайплайна — нет.</p>
+<div class="card">
+  <table class="table">
+    <thead><tr><th>Key</th><th>Title</th><th>Updated</th></tr></thead>
+    <tbody>
+      {% for p in prompts %}
+      <tr>
+        <td><a href="/prompts/{{ p.key }}"><code>{{ p.key }}</code></a></td>
+        <td>{{ p.title }}</td>
+        <td class="muted">{{ p.updated_at | ts }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

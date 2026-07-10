@@ -57,6 +57,8 @@ def _contradiction_touched_parts(comparison: ComparisonResult) -> set[str]:
 
 
 def compare_profiles(state: GraphState) -> dict:
+    from agent.prompts import render
+
     profiles = _ordered_profiles(state)
     if len(profiles) < 2:
         raise ValueError("Для сопоставления нужно минимум 2 компонента")
@@ -69,40 +71,14 @@ def compare_profiles(state: GraphState) -> dict:
         [
             {
                 "role": "system",
-                "content": (
-                    "Ты системный архитектор. По профилям сгенерируй кандидатов "
-                    "синергий и противоречий.\n\n"
-                    "SYNERGIES — только сухая цепочка ролей:\n"
-                    "кто кому что передаёт / кто за что отвечает. "
-                    "Запрещены эпитеты и реклама: «точные», «мощные», «гибкие», "
-                    "перечисление PWM/таймеров/FPU/АЦП как преимуществ. "
-                    "Плохо: «STM32 использует аппаратные таймеры и PWM для точных "
-                    "тактовых сигналов, необходимых L297». "
-                    "Хорошо: «STM32F303 выдаёт управляющие импульсы на L297; "
-                    "L297 управляет драйвером шагового двигателя».\n\n"
-                    "CONTRADICTIONS — ищи системный конфликт. "
-                    "Если в typical_drawbacks одного компонента читается устарелость "
-                    "(фиксированная логика, биполярные ключи, слабее современных "
-                    "аналогов) рядом с более способным соседом — это сильный "
-                    "кандидат legacy_vs_capable и часто лучший primary. "
-                    "Не своди primary к мягкому «неиспользуемый потенциал MCU»: "
-                    "в фокусе должен быть устаревший/ограничивающий компонент, "
-                    "который бросается в глаза в этом наборе.\n"
-                    "capability_underuse допустим как secondary или как следствие, "
-                    "но не подменяй им главный конфликт, если устарелость ясна.\n\n"
-                    "Не считай противоречием complementary stages одной цепочки.\n"
-                    "Не предлагай слабые тезисы: охлаждение, EMI, разъёмы, «есть SPI».\n"
-                    "Все title и explanation — строго по-русски."
-                ),
+                "content": render("compare.brainstorm.system"),
             },
             {
                 "role": "user",
-                "content": (
-                    f"Компоненты: {part_list}\n\n{profiles_text}\n\n"
-                    "Сгенерируй 3–6 synergy_candidates (сухие цепочки ролей) "
-                    "и 3–6 contradiction_candidates. "
-                    "Если в drawbacks читается устарелость — включи legacy_vs_capable. "
-                    "Ответ только на русском."
+                "content": render(
+                    "compare.brainstorm.user",
+                    part_list=part_list,
+                    profiles_text=profiles_text,
                 ),
             },
         ]
@@ -138,52 +114,15 @@ def compare_profiles(state: GraphState) -> dict:
         [
             {
                 "role": "system",
-                "content": (
-                    "Выбери финальные synergies и одно contradiction из кандидатов.\n\n"
-                    "Кандидаты отсортированы: сверху сильнее.\n\n"
-                    "contradiction:\n"
-                    "- title: коротко зафиксируй странность набора "
-                    "(устаревший/ограничивающий компонент в фокусе, если он есть);\n"
-                    "- intent_hypotheses: ровно 3 ГИПОТЕЗЫ О ЦЕЛИ объединения "
-                    "(primary + 2 secondary).\n\n"
-                    "intent_hypotheses — это ответ на вопрос: "
-                    "«какую цель преследовали, собирая компоненты таким странным образом?»\n"
-                    "Нужны гипотезы намерения проектировщика / продукта, например:\n"
-                    "- сохранить совместимость со старым модулем/каскадом/прошивкой;\n"
-                    "- быстрый прототип на готовом L297 вместо своей логики шаговика;\n"
-                    "- разгрузить MCU: шаговик отдан внешнему контроллеру;\n"
-                    "- складские/ценовые/сертификационные ограничения;\n"
-                    "- эволюция платы: новый MCU поверх старой силовой части.\n\n"
-                    "ЗАПРЕЩЕНО выдавать за intent_hypotheses последствия конфликта:\n"
-                    "- «ограничит гибкость»\n"
-                    "- «недоиспользует потенциал MCU»\n"
-                    "- «снизит производительность»\n"
-                    "- любые «что будет плохо из-за этого»\n"
-                    "Это не последствия, а зачем так сделали.\n\n"
-                    "Не делай title «неиспользуемый потенциал MCU», "
-                    "если устарелость соседа уже видна.\n"
-                    "Не бери complementary stages (логика vs сила) как конфликт.\n\n"
-                    "synergies.primary и secondary:\n"
-                    "- сухая констатация цепочки ролей;\n"
-                    "- без эпитетов, без PWM/таймеров/«точных сигналов»;\n"
-                    "- эталон: «STM32F303 даёт управляющие импульсы на L297; "
-                    "L297 управляет драйвером шагового двигателя».\n"
-                    "(secondary для внутреннего отбора; в отчёт пойдёт primary.)\n\n"
-                    "Только русский."
-                ),
+                "content": render("compare.select.system"),
             },
             {
                 "role": "user",
-                "content": (
-                    f"Компоненты: {part_list}\n\n"
-                    "Синергии-кандидаты (сильнее сверху):\n"
-                    f"{_format_candidates(synergy_sorted)}\n\n"
-                    "Противоречия-кандидаты (сильнее сверху):\n"
-                    f"{_format_candidates(contradiction_sorted)}\n\n"
-                    "Верни synergies (primary+2 secondary) и contradiction "
-                    "(title + intent_hypotheses.primary + 2 secondary). "
-                    "Synergy — сухо. "
-                    "Contradiction hypotheses — зачем так объединили, не последствия."
+                "content": render(
+                    "compare.select.user",
+                    part_list=part_list,
+                    synergy_candidates=_format_candidates(synergy_sorted),
+                    contradiction_candidates=_format_candidates(contradiction_sorted),
                 ),
             },
         ]

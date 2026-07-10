@@ -52,6 +52,16 @@ pcb-ui results [job_id] --article-only
 pcb-worker --db data/pcb.db
 ```
 
+## Веб-консоль
+
+```bash
+# в .env: WEB_PASSWORD=...
+pcb-web
+# http://127.0.0.1:8080
+```
+
+Страницы: jobs / история артефактов, новый job (пресеты project/task/device/object), HITL-вопросы, редактор промптов агентов (system/user, без схем).
+
 Точки HITL: вопросы 1–3 (intent, open question, topology problem) после сбора кандидатов; вопрос 4 (solution) — после ответа на 3.
 
 ## LangGraph Studio
@@ -71,7 +81,9 @@ langgraph dev
 | `agent/hitl_logic.py` | выбор primary без interrupt |
 | `agent/pipeline.py` | оркестрация для воркера |
 | `agent/db.py` | SQLite |
-| `agent/worker.py` / `agent/ui.py` | процессы |
+| `agent/prompts/` | редактируемые промпты |
+| `agent/worker.py` / `agent/ui.py` | CLI процессы |
+| `agent/web/` | веб-консоль |
 | `agent/graph.py` | wiring для Studio |
 
 ## Тесты

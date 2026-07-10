@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}New job — PCB Console{% endblock %}
+{% block content %}
+<h1>Новый job</h1>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<div class="card">
+  <form method="post" action="/jobs/new">
+    <label>Part numbers (через пробел или запятую)</label>
+    <input type="text" name="part_numbers" placeholder="L297 L298 ISO1450 STM32F303" required>
+
+    <label><input type="checkbox" name="hitl" value="1"> HITL (спрашивать варианты)</label>
+    <p class="muted">Без галки — auto: везде primary.</p>
+
+    <p class="muted">Подсказки для §1 статьи. Можно оставить пустыми — бриф выведет контекст из ролей BOM.</p>
+    <div class="row">
+      <div>
+        <label for="project">Проект</label>
+        <p class="field-hint">Система / изделие, в рамках которого делается плата</p>
+        <input type="text" name="project" id="project" value="{{ hints.project_hint }}"
+               placeholder="мобильный робот">
+      </div>
+      <div>
+        <label for="task">Задача</label>
+        <p class="field-hint">Инженерная задача одной фразой</p>
+        <input type="text" name="task" id="task" value="{{ hints.task_hint }}"
+               placeholder="точное позиционирование привода">
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label for="device">Устройство</label>
+        <p class="field-hint">Что разработано: имя модуля / платы</p>
+        <input type="text" name="device" id="device" value="{{ hints.device_hint }}"
+               placeholder="модуль управления шаговым приводом">
+      </div>
+      <div>
+        <label for="object_hint">Объект управления</label>
+        <p class="field-hint">Чем управляет устройство / что приводится в движение</p>
+        <input type="text" name="object_hint" id="object_hint" value="{{ hints.object_hint }}"
+               placeholder="шаговый привод / узел поворота колеса">
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn" type="submit">Создать и запустить воркер</button>
+    </div>
+  </form>
+</div>
+
+{% if presets %}
+<div class="card">
+  <h2>Недавние hints</h2>
+  <p class="muted">Клик подставит значения в форму (или откроет с preset).</p>
+  {% for p in presets %}
+  <a class="preset" href="/jobs/new?preset={{ p.id }}">
+    <strong>{{ p.project_hint or '—' }}</strong> · {{ p.task_hint or '—' }}<br>
+    <span class="muted">{{ p.device_hint or '—' }} / {{ p.object_hint or '—' }}
+      · ×{{ p.use_count }}</span>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

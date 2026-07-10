@@ -62,6 +62,29 @@ CREATE TABLE IF NOT EXISTS worker_meta (
     value TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS prompts (
+    key TEXT PRIMARY KEY,
+    title TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL,
+    updated_at REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS hint_presets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_hint TEXT NOT NULL DEFAULT '',
+    task_hint TEXT NOT NULL DEFAULT '',
+    device_hint TEXT NOT NULL DEFAULT '',
+    object_hint TEXT NOT NULL DEFAULT '',
+    use_count INTEGER NOT NULL DEFAULT 0,
+    last_used_at REAL NOT NULL,
+    UNIQUE(project_hint, task_hint, device_hint, object_hint)
+);
+
+CREATE TABLE IF NOT EXISTS app_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
 CREATE INDEX IF NOT EXISTS idx_questions_status ON questions(status);
 CREATE INDEX IF NOT EXISTS idx_questions_job ON questions(job_id);
@@ -107,7 +130,225 @@ def ensure_db(path: Path | str | None = None) -> Path:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with connect(db_path) as conn:
         conn.executescript(SCHEMA)
+    seed_prompts(db_path)
     return db_path
+
+
+def seed_prompts(path: Path | str | None = None) -> None:
+    """Вставить default-промпты, если ключа ещё нет (не затирать правки)."""
+    from agent.prompts.defaults import PROMPT_DEFAULTS
+
+    now = _now()
+    with connect(path) as conn:
+        for key, meta in PROMPT_DEFAULTS.items():
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO prompts (key, title, body, updated_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                (key, meta["title"], meta["body"], now),
+            )
+
+
+def get_prompt_body(key: str, *, path: Path | str | None = None) -> str | None:
+    ensure_db(path)
+    with connect(path) as conn:
+        row = conn.execute(
+            "SELECT body FROM prompts WHERE key = ?", (key,)
+        ).fetchone()
+    return row["body"] if row else None
+
+
+def get_prompt_row(key: str, *, path: Path | str | None = None) -> dict | None:
+    ensure_db(path)
+    with connect(path) as conn:
+        row = conn.execute(
+            "SELECT key, title, body, updated_at FROM prompts WHERE key = ?",
+            (key,),
+        ).fetchone()
+    if not row:
+        return None
+    return {
+        "key": row["key"],
+        "title": row["title"],
+        "body": row["body"],
+        "updated_at": row["updated_at"],
+    }
+
+
+def list_prompts(*, path: Path | str | None = None) -> list[dict]:
+    ensure_db(path)
+    with connect(path) as conn:
+        rows = conn.execute(
+            "SELECT key, title, updated_at FROM prompts ORDER BY key ASC"
+        ).fetchall()
+    return [
+        {"key": r["key"], "title": r["title"], "updated_at": r["updated_at"]}
+        for r in rows
+    ]
+
+
+def upsert_prompt(
+    key: str,
+    *,
+    title: str,
+    body: str,
+    path: Path | str | None = None,
+) -> None:
+    ensure_db(path)
+    with connect(path) as conn:
+        conn.execute(
+            """
+            INSERT INTO prompts (key, title, body, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(key) DO UPDATE SET
+                title = excluded.title,
+                body = excluded.body,
+                updated_at = excluded.updated_at
+            """,
+            (key, title, body, _now()),
+        )
+
+
+def record_hint_usage(
+    *,
+    project_hint: str,
+    task_hint: str,
+    device_hint: str,
+    object_hint: str,
+    path: Path | str | None = None,
+) -> None:
+    """Сохранить hints как last_* и upsert preset при непустых полях."""
+    ensure_db(path)
+    now = _now()
+    with connect(path) as conn:
+        for k, v in (
+            ("last_project_hint", project_hint),
+            ("last_task_hint", task_hint),
+            ("last_device_hint", device_hint),
+            ("last_object_hint", object_hint),
+        ):
+            conn.execute(
+                """
+                INSERT INTO app_settings (key, value) VALUES (?, ?)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                """,
+                (k, v),
+            )
+        if any([project_hint, task_hint, device_hint, object_hint]):
+            conn.execute(
+                """
+                INSERT INTO hint_presets (
+                    project_hint, task_hint, device_hint, object_hint,
+                    use_count, last_used_at
+                ) VALUES (?, ?, ?, ?, 1, ?)
+                ON CONFLICT(project_hint, task_hint, device_hint, object_hint)
+                DO UPDATE SET
+                    use_count = use_count + 1,
+                    last_used_at = excluded.last_used_at
+                """,
+                (project_hint, task_hint, device_hint, object_hint, now),
+            )
+
+
+def get_last_hints(*, path: Path | str | None = None) -> dict[str, str]:
+    ensure_db(path)
+    keys = (
+        "last_project_hint",
+        "last_task_hint",
+        "last_device_hint",
+        "last_object_hint",
+    )
+    out = {
+        "project_hint": "",
+        "task_hint": "",
+        "device_hint": "",
+        "object_hint": "",
+    }
+    with connect(path) as conn:
+        for sk, field in zip(
+            keys,
+            ("project_hint", "task_hint", "device_hint", "object_hint"),
+            strict=True,
+        ):
+            row = conn.execute(
+                "SELECT value FROM app_settings WHERE key = ?", (sk,)
+            ).fetchone()
+            if row:
+                out[field] = row["value"] or ""
+    return out
+
+
+def list_hint_presets(
+    *, path: Path | str | None = None, limit: int = 20
+) -> list[dict]:
+    ensure_db(path)
+    with connect(path) as conn:
+        rows = conn.execute(
+            """
+            SELECT id, project_hint, task_hint, device_hint, object_hint,
+                   use_count, last_used_at
+            FROM hint_presets
+            ORDER BY last_used_at DESC
+            LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+    return [
+        {
+            "id": r["id"],
+            "project_hint": r["project_hint"],
+            "task_hint": r["task_hint"],
+            "device_hint": r["device_hint"],
+            "object_hint": r["object_hint"],
+            "use_count": r["use_count"],
+            "last_used_at": r["last_used_at"],
+        }
+        for r in rows
+    ]
+
+
+def get_hint_preset(preset_id: int, *, path: Path | str | None = None) -> dict | None:
+    ensure_db(path)
+    with connect(path) as conn:
+        row = conn.execute(
+            """
+            SELECT id, project_hint, task_hint, device_hint, object_hint
+            FROM hint_presets WHERE id = ?
+            """,
+            (preset_id,),
+        ).fetchone()
+    if not row:
+        return None
+    return {
+        "id": row["id"],
+        "project_hint": row["project_hint"],
+        "task_hint": row["task_hint"],
+        "device_hint": row["device_hint"],
+        "object_hint": row["object_hint"],
+    }
+
+
+def list_artifacts(job_id: str, *, path: Path | str | None = None) -> list[dict]:
+    ensure_db(path)
+    with connect(path) as conn:
+        rows = conn.execute(
+            """
+            SELECT id, stage, payload_json, created_at
+            FROM job_artifacts WHERE job_id = ?
+            ORDER BY id ASC
+            """,
+            (job_id,),
+        ).fetchall()
+    return [
+        {
+            "id": r["id"],
+            "stage": r["stage"],
+            "payload": json.loads(r["payload_json"]),
+            "created_at": r["created_at"],
+        }
+        for r in rows
+    ]
 
 
 @contextmanager
@@ -203,6 +444,13 @@ def create_job(
                 now,
             ),
         )
+    record_hint_usage(
+        project_hint=project_hint,
+        task_hint=task_hint,
+        device_hint=device_hint,
+        object_hint=object_hint,
+        path=path,
+    )
     job = get_job(job_id, path=path)
     assert job is not None
     return job

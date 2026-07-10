@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import re
 
-from agent.llm import WRITING_STYLE, article_model
+from agent.llm import article_model
 from agent.models import ArticleBrief, ArticleDraft, GraphState
+from agent.prompts import render
 from agent.research import _ordered_profiles
 
 def synthesize_article_brief(state: GraphState) -> dict:
@@ -40,43 +41,25 @@ def synthesize_article_brief(state: GraphState) -> dict:
         [
             {
                 "role": "system",
-                "content": (
-                    "Ты технический редактор инженерных описаний устройств.\n"
-                    f"{WRITING_STYLE}\n\n"
-                    "Собери бриф статьи по компонентам и уже найденным выводам.\n"
-                    "Если даны project/task/device/object hints — используй их как есть "
-                    "или слегка отшлифуй, не противореча.\n"
-                    "Если hints пусты — аккуратно выведи правдоподобный контекст "
-                    "из ролей компонентов (без фантазийной экзотики).\n\n"
-                    "functional_chain: 2–3 обычных предложения по Synergy + "
-                    "open-question hypothesis. Без боли, конфликтов, «проблем». "
-                    "Чуть живее сухого synergy, но без воды. "
-                    "НЕ включай формулировку самого вопроса и слова "
-                    "«вопрос/гипотеза» — только утверждения об устройстве.\n"
-                    "architecture_* поля — из contradiction intent "
-                    "(решение / причина / ограничение), один основной сюжет.\n"
-                    "architecture_topics_forbidden_in_problem — список тем, "
-                    "которые уже сказаны в functional_chain/architecture и "
-                    "поэтому нельзя повторять как «главную проблему»."
-                ),
+                "content": render("article.brief.system"),
             },
             {
                 "role": "user",
-                "content": (
-                    f"Hints:\n"
-                    f"- project: {hints['project_hint'] or '—'}\n"
-                    f"- task: {hints['task_hint'] or '—'}\n"
-                    f"- device: {hints['device_hint'] or '—'}\n"
-                    f"- object: {hints['object_hint'] or '—'}\n\n"
-                    f"Components:\n{profiles_brief}\n\n"
-                    f"Synergy: {comparison.synergies.primary.title}\n"
-                    f"{comparison.synergies.primary.explanation}\n\n"
-                    f"Contradiction: {comparison.contradiction.title}\n"
-                    f"intent primary: {comparison.contradiction.intent_hypotheses.primary}\n"
-                    f"intent secondary: "
-                    f"{'; '.join(comparison.contradiction.intent_hypotheses.secondary)}\n\n"
-                    f"Open question:\n{open_block}\n\n"
-                    "Собери ArticleBrief."
+                "content": render(
+                    "article.brief.user",
+                    project_hint=hints["project_hint"] or "—",
+                    task_hint=hints["task_hint"] or "—",
+                    device_hint=hints["device_hint"] or "—",
+                    object_hint=hints["object_hint"] or "—",
+                    profiles_brief=profiles_brief,
+                    synergy_title=comparison.synergies.primary.title,
+                    synergy_explanation=comparison.synergies.primary.explanation,
+                    contradiction_title=comparison.contradiction.title,
+                    intent_primary=comparison.contradiction.intent_hypotheses.primary,
+                    intent_secondary="; ".join(
+                        comparison.contradiction.intent_hypotheses.secondary
+                    ),
+                    open_block=open_block,
                 ),
             },
         ]
@@ -131,54 +114,25 @@ def generate_article(state: GraphState) -> dict:
         [
             {
                 "role": "system",
-                "content": (
-                    "Ты пишешь короткий инженерный текст о разработанном устройстве.\n"
-                    f"{WRITING_STYLE}\n\n"
-                    "Опирайся на структуры полей, не на чужие эталонные статьи.\n\n"
-                    "§1 section_what — ОДНО ёмкое предложение по схеме:\n"
-                    "В рамках [проекта] по [задаче] было разработано [устройство] "
-                    "для [назначения] [объекта управления]. "
-                    "Не раздувай в два слабых предложения.\n\n"
-                    "§2 section_why_architecture — один абзац: "
-                    "[решение] + [причина] + [ограничение].\n\n"
-                    "§3 section_architecture — 2–3 обычных предложения из "
-                    "functional_chain, без боли и конфликтов.\n\n"
-                    "section_problem_solution — ОБЪЕДИНИ проблему и решение "
-                    "в один отчётный абзац (1–3 предложения).\n"
-                    "Форма: «Чтобы [риск/цель из проблемы], [сделано из "
-                    "topology_solution_primary].» "
-                    "Это отчёт о сделанном, не ТЗ: "
-                    "«размещены», «использованы», не «должна», «необходимо», "
-                    "«следует учитывать».\n"
-                    "Используй ТОЛЬКО topology_solution_primary. "
-                    "Secondary-решения в текст НЕ включать.\n"
-                    "Запрещены вводные: «Главная проблема заключается…», "
-                    "«Для решения проблемы…», «Было принято решение…».\n\n"
-                    "В section_* и full_text НЕ пиши названия разделов. "
-                    "full_text = title, пустая строка, затем абзацы §1, §2, §3, "
-                    "section_problem_solution."
-                ),
+                "content": render("article.draft.system"),
             },
             {
                 "role": "user",
-                "content": (
-                    f"project_name: {brief.project_name}\n"
-                    f"engineering_task: {brief.engineering_task}\n"
-                    f"device_name: {brief.device_name}\n"
-                    f"device_purpose: {brief.device_purpose}\n"
-                    f"controlled_object: {brief.controlled_object}\n"
-                    f"architecture_decision: {brief.architecture_decision}\n"
-                    f"architecture_reason: {brief.architecture_reason}\n"
-                    f"architecture_constraint: {brief.architecture_constraint}\n"
-                    f"functional_chain:\n{brief.functional_chain}\n\n"
-                    f"topology_problem_primary:\n{problems.primary}\n\n"
-                    f"topology_solution_primary (ЕДИНСТВЕННОЕ решение для текста):\n"
-                    f"{solutions.primary}\n\n"
-                    "Внимание: secondary solutions ниже только для справки, "
-                    "в статью их НЕ включать:\n"
-                    f"- {solutions.secondary[0]}\n"
-                    f"- {solutions.secondary[1]}\n\n"
-                    "Собери ArticleDraft по правилам."
+                "content": render(
+                    "article.draft.user",
+                    project_name=brief.project_name,
+                    engineering_task=brief.engineering_task,
+                    device_name=brief.device_name,
+                    device_purpose=brief.device_purpose,
+                    controlled_object=brief.controlled_object,
+                    architecture_decision=brief.architecture_decision,
+                    architecture_reason=brief.architecture_reason,
+                    architecture_constraint=brief.architecture_constraint,
+                    functional_chain=brief.functional_chain,
+                    topology_problem_primary=problems.primary,
+                    topology_solution_primary=solutions.primary,
+                    solution_secondary_0=solutions.secondary[0],
+                    solution_secondary_1=solutions.secondary[1],
                 ),
             },
         ]
