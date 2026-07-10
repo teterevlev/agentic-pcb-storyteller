@@ -25,18 +25,24 @@
   {% endif %}
 </div>
 
-{% if article_text %}
+{% if article_text or report %}
 <div class="card">
+  <div class="actions" style="margin-top:0; margin-bottom:0.75rem">
+    <button type="button" class="btn secondary" data-copy="result">Copy result</button>
+    <span class="muted">{% if article_text %}article{% else %}report{% endif %}</span>
+  </div>
+  <div id="job-result-text" hidden>{{ article_text or report }}</div>
+  {% if article_text %}
   <h2>Article</h2>
   <pre class="pre">{{ article_text }}</pre>
+  {% endif %}
+  {% if report %}
+  <details {% if not article_text %}open{% endif %}>
+    <summary>Report</summary>
+    <pre class="pre">{{ report }}</pre>
+  </details>
+  {% endif %}
 </div>
-{% endif %}
-
-{% if report %}
-<details class="card" open>
-  <summary>Report</summary>
-  <pre class="pre">{{ report }}</pre>
-</details>
 {% endif %}
 
 <div class="card">

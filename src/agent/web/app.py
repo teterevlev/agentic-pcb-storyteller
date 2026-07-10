@@ -21,6 +21,7 @@ from agent.prompts import default_body, get, list_prompt_meta, reset, save
 from agent.prompts.defaults import PROMPT_DEFAULTS
 from agent.ui import spawn_worker
 from agent.web import auth
+from agent.web.csv_jobs import delimiter_char, parse_jobs_csv
 
 load_dotenv()
 
@@ -131,7 +132,17 @@ def job_new(request: Request, preset: int | None = None):
     return templates.TemplateResponse(
         request,
         "job_new.html",
-        _ctx(request, hints=hints, presets=presets, output_lang="en", error=None),
+        _ctx(
+            request,
+            hints=hints,
+            presets=presets,
+            output_lang="en",
+            error=None,
+            csv_ok=None,
+            csv_errors=None,
+            csv_text="",
+            csv_delimiter="comma",
+        ),
     )
 
 
@@ -162,6 +173,10 @@ async def job_create(
                 presets=presets,
                 output_lang=output_lang or "en",
                 error="Provide at least one part number",
+                csv_ok=None,
+                csv_errors=None,
+                csv_text="",
+                csv_delimiter="comma",
             ),
             status_code=400,
         )
@@ -177,6 +192,75 @@ async def job_create(
     )
     spawn_worker(_db())
     return RedirectResponse(f"/jobs/{job.id}", status_code=303)
+
+
+@app.post("/jobs/new/csv")
+async def job_create_csv(
+    request: Request,
+    csv_text: str = Form(""),
+    delimiter: str = Form("comma"),
+    output_lang: str = Form("en"),
+):
+    if not auth.is_authenticated(request):
+        return RedirectResponse("/login", status_code=303)
+    hints = db.get_last_hints(path=_db())
+    presets = db.list_hint_presets(path=_db(), limit=15)
+    delim = delimiter_char(delimiter)
+    rows, errors = parse_jobs_csv(csv_text, delimiter=delim)
+    if not rows:
+        return templates.TemplateResponse(
+            request,
+            "job_new.html",
+            _ctx(
+                request,
+                hints=hints,
+                presets=presets,
+                output_lang=output_lang or "en",
+                error=None,
+                csv_ok=None,
+                csv_errors=errors or ["No valid rows"],
+                csv_text=csv_text,
+                csv_delimiter=delimiter or "comma",
+            ),
+            status_code=400,
+        )
+
+    created_ids: list[str] = []
+    for row in rows:
+        job = db.create_job(
+            row.part_numbers,
+            project_hint=row.project,
+            task_hint=row.task,
+            device_hint=row.device,
+            object_hint=row.controlled_object,
+            output_lang=output_lang,
+            auto=not row.hitl,
+            path=_db(),
+        )
+        created_ids.append(job.id)
+
+    spawn_worker(_db())
+    if len(created_ids) == 1:
+        return RedirectResponse(f"/jobs/{created_ids[0]}", status_code=303)
+
+    msg = f"Created {len(created_ids)} jobs."
+    if errors:
+        msg += f" Skipped {len(errors)} row(s)."
+    return templates.TemplateResponse(
+        request,
+        "job_new.html",
+        _ctx(
+            request,
+            hints=hints,
+            presets=presets,
+            output_lang=output_lang or "en",
+            error=None,
+            csv_ok=msg,
+            csv_errors=errors or None,
+            csv_text="",
+            csv_delimiter=delimiter or "comma",
+        ),
+    )
 
 
 @app.get("/jobs/{job_id}", response_class=HTMLResponse)
