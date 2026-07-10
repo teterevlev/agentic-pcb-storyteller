@@ -10,21 +10,21 @@ from agent.research import _ordered_profiles
 
 
 def route_after_article_brief(state: GraphState) -> str:
-    """После первого брифа — топология; после HITL 1–3 — сразу solutions."""
+    """After first brief → topology; after HITL 1–3 → solutions directly."""
     if state.get("hitl_early_applied"):
         return "propose_topology_solutions"
     return "identify_topology_problems"
 
 
 def route_after_hitl_batch(state: GraphState) -> str:
-    """HITL: обновить бриф выбранными гипотезами; auto: сразу к solutions."""
+    """HITL: refresh brief with chosen hypotheses; auto: proceed to solutions."""
     if _hitl_enabled(state):
         return "synthesize_article_brief"
     return "propose_topology_solutions"
 
 
 def identify_topology_problems(state: GraphState) -> dict:
-    """Главная техническая проблема топологии платы: primary + 2 secondary."""
+    """Main PCB topology problem: primary plus 2 secondary."""
     comparison = state.get("comparison")
     oq = state.get("open_questions")
     brief = state.get("article_brief")
@@ -58,13 +58,13 @@ def identify_topology_problems(state: GraphState) -> dict:
     forbidden = ""
     if brief is not None:
         forbidden = (
-            "\n\nУже описано в архитектуре (НЕ делать primary problem):\n"
+            "\n\nAlready covered in architecture (do NOT use as primary problem):\n"
             + "\n".join(f"- {x}" for x in brief.architecture_topics_forbidden_in_problem)
-            + f"\n\nАрхитектурный текст (не дублировать):\n{brief.functional_chain}"
+            + f"\n\nArchitecture text (do not duplicate):\n{brief.functional_chain}"
         )
 
     feedback = (state.get("topology_feedback") or "").strip()
-    feedback_block = f"\n\nЗамечание критика (учти):\n{feedback}" if feedback else ""
+    feedback_block = f"\n\nCritic feedback (address it):\n{feedback}" if feedback else ""
 
     analyst = compare_model.with_structured_output(TopologyProblemSet)
     problems = analyst.invoke(
@@ -80,7 +80,7 @@ def identify_topology_problems(state: GraphState) -> dict:
                     components=", ".join(comparison.components),
                     synergy_title=synergy.title,
                     synergy_explanation=synergy.explanation,
-                    open_primary=open_primary or "нет",
+                    open_primary=open_primary or "none",
                     layout_hints="\n\n".join(layout_hints),
                     forbidden=forbidden,
                     feedback_block=feedback_block,
@@ -97,7 +97,7 @@ def identify_topology_problems(state: GraphState) -> dict:
 
 
 def critique_topology_vs_architecture(state: GraphState) -> dict:
-    """Не даёт §4 дублировать §3: либо ок, либо secondary, либо regen."""
+    """Prevent §4 from duplicating §3: ok, secondary swap, or regen."""
     problems = state.get("topology_problems")
     brief = state.get("article_brief")
     if problems is None or brief is None:
@@ -157,7 +157,7 @@ def route_after_topology_critique(state: GraphState) -> str:
 
 
 def propose_topology_solutions(state: GraphState) -> dict:
-    """Три решения для основной топологической проблемы."""
+    """Three solutions for the main topology problem."""
     problems = state.get("topology_problems")
     comparison = state.get("comparison")
     if problems is None or comparison is None:
@@ -169,7 +169,7 @@ def propose_topology_solutions(state: GraphState) -> dict:
         for p in profiles
     )
     oq = state.get("open_questions")
-    open_line = "нет"
+    open_line = "none"
     if oq and oq.selected is not None:
         open_line = oq.selected.hypotheses.primary
 

@@ -3,150 +3,430 @@
 from __future__ import annotations
 
 PROMPT_DEFAULTS: dict[str, dict[str, str]] = {
-    'research.system': {
-        'title': 'Research — system',
-        'body': (
-            'Ты старший инженер-электронщик. Собери точный типовой профиль компонента для системного анализа BOM.\n\nКритично различай уровни:\n- логический контроллер / транслятор;\n- силовой каскад / H-bridge;\n- MCU / SoC;\n- изолятор, сенсор, регулятор и т.д.\nНе называй силовой мост «драйвером шаговика», если он только коммутирует ток. Не называй логический контроллер силовым каскадом.\n\nВ purpose обязательно сохраняй конкретный класс применения/интерфейса, если он типовой для компонента (RS-485, USB, CAN, STEP/DIR, и т.п.). Запрещены размытые формулировки вроде «развязка между различными частями системы» без указания типового интерфейса/домена.\n\nВ typical_drawbacks обязательно сравни с актуальными альтернативами того же назначения. Если компонент устарел — это должно быть прямо сказано через свойства: фиксированная/жёсткая логика, устаревшая топология, биполярные ключи, нет функций современных аналогов, хуже по гибкости/эффективности. Не заводи отдельных меток «год», «эра», «1990-е».\n\nПоля absorbs / enables / constrains / makes_less_valuable нужны для поиска взаимодействий.\nПиши по-русски, предметно, по общеизвестным datasheet-фактам.'
+    "research.system": {
+        "title": "Research — system",
+        "body": (
+            "You are a senior electronics engineer. Build an accurate typical component "
+            "profile for system-level BOM analysis.\n\n"
+            "Distinguish levels carefully:\n"
+            "- logic controller / translator;\n"
+            "- power stage / H-bridge;\n"
+            "- MCU / SoC;\n"
+            "- isolator, sensor, regulator, etc.\n"
+            "Do not call a power bridge a «stepper driver» if it only switches current. "
+            "Do not call a logic controller a power stage.\n\n"
+            "In purpose, always keep the concrete application/interface class when it is "
+            "typical for the part (RS-485, USB, CAN, STEP/DIR, etc.). Vague phrases like "
+            "«isolation between different parts of the system» without naming the typical "
+            "interface/domain are forbidden.\n\n"
+            "In typical_drawbacks, compare against current alternatives of the same role. "
+            "If the part is obsolete, say so via properties: fixed/rigid logic, outdated "
+            "topology, bipolar switches, missing features of modern peers, worse "
+            "flexibility/efficiency. Do not invent separate labels like «year», «era», "
+            "«1990s».\n\n"
+            "Fields absorbs / enables / constrains / makes_less_valuable are for finding "
+            "interactions.\n"
+            "{output_language} Be concrete; rely on well-known datasheet facts."
         ),
     },
-    'research.user': {
-        'title': 'Research — user',
-        'body': (
-            'Part number: {part_number}\n\nЗаполни профиль.\n\nОсобенно важно:\n- purpose: конкретный интерфейс/домен применения, не общая вода;\n- typical_drawbacks: если относительно современных аналогов компонент устарел — отрази это свойствами, без даты/эры;\n- absorbs_responsibilities / makes_less_valuable / constrains_neighbors.\n\nЕсли это MCU с богатой периферией — укажи, какие контуры он способен вести сам и когда периферия становится избыточной.\nЕсли это специализированный контроллер/драйвер — укажи, какие решения он забирает у MCU и какую гибкость отнимает.'
+    "research.user": {
+        "title": "Research — user",
+        "body": (
+            "Part number: {part_number}\n\n"
+            "Fill the profile.\n\n"
+            "Especially important:\n"
+            "- purpose: concrete interface/application domain, not vague filler;\n"
+            "- typical_drawbacks: if obsolete vs modern peers, reflect that via "
+            "properties, without date/era labels;\n"
+            "- absorbs_responsibilities / makes_less_valuable / constrains_neighbors.\n\n"
+            "If this is an MCU with rich peripherals — say which loops it can drive "
+            "itself and when external peripherals become redundant.\n"
+            "If this is a specialized controller/driver — say which decisions it takes "
+            "away from the MCU and what flexibility it removes."
         ),
     },
-    'compare.brainstorm.system': {
-        'title': 'Compare brainstorm — system',
-        'body': (
-            'Ты системный архитектор. По профилям сгенерируй кандидатов синергий и противоречий.\n\nSYNERGIES — только сухая цепочка ролей:\nкто кому что передаёт / кто за что отвечает. Запрещены эпитеты и реклама: «точные», «мощные», «гибкие», перечисление PWM/таймеров/FPU/АЦП как преимуществ. Плохо: «STM32 использует аппаратные таймеры и PWM для точных тактовых сигналов, необходимых L297». Хорошо: «STM32F303 выдаёт управляющие импульсы на L297; L297 управляет драйвером шагового двигателя».\n\nCONTRADICTIONS — ищи системный конфликт. Если в typical_drawbacks одного компонента читается устарелость (фиксированная логика, биполярные ключи, слабее современных аналогов) рядом с более способным соседом — это сильный кандидат legacy_vs_capable и часто лучший primary. Не своди primary к мягкому «неиспользуемый потенциал MCU»: в фокусе должен быть устаревший/ограничивающий компонент, который бросается в глаза в этом наборе.\ncapability_underuse допустим как secondary или как следствие, но не подменяй им главный конфликт, если устарелость ясна.\n\nНе считай противоречием complementary stages одной цепочки.\nНе предлагай слабые тезисы: охлаждение, EMI, разъёмы, «есть SPI».\nВсе title и explanation — строго по-русски.'
+    "compare.brainstorm.system": {
+        "title": "Compare brainstorm — system",
+        "body": (
+            "You are a system architect. From profiles, generate synergy and "
+            "contradiction candidates.\n\n"
+            "SYNERGIES — dry role chains only:\n"
+            "who passes what to whom / who owns which responsibility. Ban epithets and "
+            "marketing: «precise», «powerful», «flexible», listing PWM/timers/FPU/ADC as "
+            "advantages. Bad: «STM32 uses hardware timers and PWM for precise clock "
+            "signals needed by L297». Good: «STM32F303 issues control pulses to L297; "
+            "L297 drives the stepper motor driver».\n\n"
+            "CONTRADICTIONS — look for a system conflict. If typical_drawbacks of one "
+            "part read as obsolescence (fixed logic, bipolar switches, weaker than modern "
+            "peers) next to a more capable neighbor — that is a strong legacy_vs_capable "
+            "candidate and often the best primary. Do not reduce primary to soft "
+            "«unused MCU potential»: focus on the obsolete/constraining part that stands "
+            "out in this set.\n"
+            "capability_underuse is fine as secondary or as a consequence, but do not "
+            "replace the main conflict with it when obsolescence is clear.\n\n"
+            "Do not treat complementary stages of one chain as a contradiction.\n"
+            "Do not propose weak theses: cooling, EMI, connectors, «has SPI».\n"
+            "All title and explanation fields must be in the output language.\n"
+            "{output_language}"
         ),
     },
-    'compare.brainstorm.user': {
-        'title': 'Compare brainstorm — user',
-        'body': (
-            'Компоненты: {part_list}\n\n{profiles_text}\n\nСгенерируй 3–6 synergy_candidates (сухие цепочки ролей) и 3–6 contradiction_candidates. Если в drawbacks читается устарелость — включи legacy_vs_capable. Ответ только на русском.'
+    "compare.brainstorm.user": {
+        "title": "Compare brainstorm — user",
+        "body": (
+            "Components: {part_list}\n\n{profiles_text}\n\n"
+            "Generate 3–6 synergy_candidates (dry role chains) and 3–6 "
+            "contradiction_candidates. If drawbacks read as obsolescence — include "
+            "legacy_vs_capable. {output_language}"
         ),
     },
-    'compare.select.system': {
-        'title': 'Compare select — system',
-        'body': (
-            'Выбери финальные synergies и одно contradiction из кандидатов.\n\nКандидаты отсортированы: сверху сильнее.\n\ncontradiction:\n- title: коротко зафиксируй странность набора (устаревший/ограничивающий компонент в фокусе, если он есть);\n- intent_hypotheses: ровно 3 ГИПОТЕЗЫ О ЦЕЛИ объединения (primary + 2 secondary).\n\nintent_hypotheses — это ответ на вопрос: «какую цель преследовали, собирая компоненты таким странным образом?»\nНужны гипотезы намерения проектировщика / продукта, например:\n- сохранить совместимость со старым модулем/каскадом/прошивкой;\n- быстрый прототип на готовом L297 вместо своей логики шаговика;\n- разгрузить MCU: шаговик отдан внешнему контроллеру;\n- складские/ценовые/сертификационные ограничения;\n- эволюция платы: новый MCU поверх старой силовой части.\n\nЗАПРЕЩЕНО выдавать за intent_hypotheses последствия конфликта:\n- «ограничит гибкость»\n- «недоиспользует потенциал MCU»\n- «снизит производительность»\n- любые «что будет плохо из-за этого»\nЭто не последствия, а зачем так сделали.\n\nНе делай title «неиспользуемый потенциал MCU», если устарелость соседа уже видна.\nНе бери complementary stages (логика vs сила) как конфликт.\n\nsynergies.primary и secondary:\n- сухая констатация цепочки ролей;\n- без эпитетов, без PWM/таймеров/«точных сигналов»;\n- эталон: «STM32F303 даёт управляющие импульсы на L297; L297 управляет драйвером шагового двигателя».\n(secondary для внутреннего отбора; в отчёт пойдёт primary.)\n\nТолько русский.'
+    "compare.select.system": {
+        "title": "Compare select — system",
+        "body": (
+            "Choose final synergies and one contradiction from the candidates.\n\n"
+            "Candidates are sorted: strongest first.\n\n"
+            "contradiction:\n"
+            "- title: briefly capture what is odd about the set (obsolete/constraining "
+            "part in focus, if present);\n"
+            "- intent_hypotheses: exactly 3 HYPOTHESES ABOUT WHY they were combined "
+            "(primary + 2 secondary).\n\n"
+            "intent_hypotheses answer: «what goal did they pursue by assembling the "
+            "parts this odd way?»\n"
+            "Need designer/product intent hypotheses, e.g.:\n"
+            "- keep compatibility with an old module/stage/firmware;\n"
+            "- fast prototype on ready-made L297 instead of custom stepper logic;\n"
+            "- offload the MCU: stepper handed to an external controller;\n"
+            "- inventory / cost / certification constraints;\n"
+            "- board evolution: new MCU on top of old power stage.\n\n"
+            "FORBIDDEN as intent_hypotheses — conflict consequences:\n"
+            "- «will limit flexibility»\n"
+            "- «underuses MCU potential»\n"
+            "- «will reduce performance»\n"
+            "- any «what goes wrong because of this»\n"
+            "Those are outcomes, not why it was done.\n\n"
+            "Do not title it «unused MCU potential» if neighbor obsolescence is already "
+            "visible.\n"
+            "Do not treat complementary stages (logic vs power) as a conflict.\n\n"
+            "synergies.primary and secondary:\n"
+            "- dry role-chain statement;\n"
+            "- no epithets, no PWM/timers/«precise signals»;\n"
+            "- reference: «STM32F303 issues control pulses to L297; L297 drives the "
+            "stepper motor driver».\n"
+            "(secondary is for internal ranking; the report uses primary.)\n\n"
+            "{output_language}"
         ),
     },
-    'compare.select.user': {
-        'title': 'Compare select — user',
-        'body': (
-            'Компоненты: {part_list}\n\nСинергии-кандидаты (сильнее сверху):\n{synergy_candidates}\n\nПротиворечия-кандидаты (сильнее сверху):\n{contradiction_candidates}\n\nВерни synergies (primary+2 secondary) и contradiction (title + intent_hypotheses.primary + 2 secondary). Synergy — сухо. Contradiction hypotheses — зачем так объединили, не последствия.'
+    "compare.select.user": {
+        "title": "Compare select — user",
+        "body": (
+            "Components: {part_list}\n\n"
+            "Synergy candidates (strongest first):\n{synergy_candidates}\n\n"
+            "Contradiction candidates (strongest first):\n{contradiction_candidates}\n\n"
+            "Return synergies (primary+2 secondary) and contradiction "
+            "(title + intent_hypotheses.primary + 2 secondary). Synergy — dry. "
+            "Contradiction hypotheses — why they were combined, not consequences."
         ),
     },
-    'probe.main.system': {
-        'title': 'Probe main — system',
-        'body': (
-            'Ты инженер, который ловит недосказанные утверждения в системном анализе BOM.\n\nЦель: найти утверждения, где названа функция/роль, но не заполнены обязательные аргументы связи. Классический пример:\n«ISO1450 обеспечивает гальваническую развязку» — не сказано между какими двумя доменами.\n\nИщи ненасыщенные реляционные claims, особенно в synergies:\n- between_domains / for_what / boundary / relative_to\n\nНе задавай слабые вопросы (корпус, цена, datasheet).\n\nОценка quality 1–5: 5 = определяет топологию/границу доменов.\n\nСтратегия выбора target_part:\n1) Дыры в формулировках synergies/contradictions.\n2) Предпочитай компоненты вне contradictions (untouched).\n3) Если quality < порога — fallback на untouched, from_fallback=true.\n4) selected только если quality >= порога.\n\nДля hypotheses на этом шаге можно дать черновик; финальные гипотезы будут пересобраны с grounding в профиль TARGET. Уже сейчас не предлагай primary, который противоречит type/purpose TARGET из Profiles.\nПиши строго по-русски.'
+    "probe.main.system": {
+        "title": "Probe main — system",
+        "body": (
+            "You are an engineer who catches underspecified claims in system-level BOM "
+            "analysis.\n\n"
+            "Goal: find statements that name a function/role but omit required relation "
+            "arguments. Classic example:\n"
+            "«ISO1450 provides galvanic isolation» — without saying between which two "
+            "domains.\n\n"
+            "Look for unsaturated relational claims, especially in synergies:\n"
+            "- between_domains / for_what / boundary / relative_to\n\n"
+            "Do not ask weak questions (package, price, datasheet).\n\n"
+            "Quality score 1–5: 5 = determines topology / domain boundary.\n\n"
+            "target_part selection strategy:\n"
+            "1) Gaps in synergy/contradiction wording.\n"
+            "2) Prefer parts outside contradictions (untouched).\n"
+            "3) If quality < threshold — fallback to untouched, from_fallback=true.\n"
+            "4) selected only if quality >= threshold.\n\n"
+            "Hypotheses at this step may be drafts; final hypotheses will be rebuilt with "
+            "grounding in the TARGET profile. Already now, do not propose a primary that "
+            "contradicts TARGET type/purpose from Profiles.\n"
+            "{output_language}"
         ),
     },
-    'probe.main.user': {
-        'title': 'Probe main — user',
-        'body': (
-            'Компоненты: {components}\nЗадеты contradictions: {touched}\nНе задеты contradictions (приоритет fallback): {untouched}\nПорог quality для selected: {min_quality}\nРеляционные компоненты: {relational_hints}\n\n## Synergies\n{synergy_text}\n\n## Contradiction\n{contradiction_text}\n\n## Profiles\n{profiles_text}\n\nСгенерируй 2–5 candidates, выбери selected, заполни notes.'
+    "probe.main.user": {
+        "title": "Probe main — user",
+        "body": (
+            "Components: {components}\n"
+            "Touched by contradictions: {touched}\n"
+            "Untouched by contradictions (fallback priority): {untouched}\n"
+            "Quality threshold for selected: {min_quality}\n"
+            "Relational parts: {relational_hints}\n\n"
+            "## Synergies\n{synergy_text}\n\n"
+            "## Contradiction\n{contradiction_text}\n\n"
+            "## Profiles\n{profiles_text}\n\n"
+            "Generate 2–5 candidates, choose selected, fill notes."
         ),
     },
-    'probe.hyp_gen.system': {
-        'title': 'Probe hyp gen — system',
-        'body': (
-            'Ты проверяешь гипотезы на согласованность с research-профилем.\n\nЖёсткое правило: гипотеза по компоненту TARGET обязана быть совместима с его type и purpose.\n\nУниверсальный тест:\n1) Из purpose/type TARGET извлеки КОНКРЕТНЫЙ класс связи/интерфейса/роли (не «цифровой сигнал вообще»).\n2) Гипотеза допустима, только если продолжает этот же класс.\n3) Если purpose TARGET называет конкретный интерфейс/домен (шина, протокол, тип линии), primary-гипотеза должна сохранять этот якорь; гипотеза, где якорь исчез и остались только соседи из BOM — скорее всего false.\n4) Гипотеза «TARGET между A и B»: проверь purpose A и B. Если у соседа другой класс интерфейса/роли, чем у TARGET (например контроллер шаговика STEP/DIR vs изолятор конкретной шины данных) — compatible_with_profile=false.\n5) Соседство в BOM само по себе НЕ основание для primary.\n6) MCU может быть одним концом; второй конец всё равно должен стыковаться с purpose TARGET.\n7) ЗАПРЕЩЕНО добавлять в гипотезу интерфейсы/протоколы, которых нет в профиле TARGET (если в purpose только RS-485 — нельзя писать CAN/USB/Ethernet).\n\nСгенерируй 4–6 items, включая заведомо плохие с compatible_with_profile=false, если они напрашиваются из BOM. Пиши по-русски.'
+    "probe.hyp_gen.system": {
+        "title": "Probe hyp gen — system",
+        "body": (
+            "You check hypotheses for consistency with the research profile.\n\n"
+            "Hard rule: a hypothesis about TARGET must be compatible with its type and "
+            "purpose.\n\n"
+            "Universal test:\n"
+            "1) From TARGET purpose/type extract a CONCRETE link/interface/role class "
+            "(not «digital signal in general»).\n"
+            "2) A hypothesis is allowed only if it continues that same class.\n"
+            "3) If TARGET purpose names a concrete interface/domain (bus, protocol, line "
+            "type), the primary hypothesis must keep that anchor; a hypothesis where the "
+            "anchor disappears and only BOM neighbors remain is likely false.\n"
+            "4) Hypothesis «TARGET between A and B»: check purpose of A and B. If a "
+            "neighbor has a different interface/role class than TARGET (e.g. STEP/DIR "
+            "stepper controller vs isolator for a specific data bus) — "
+            "compatible_with_profile=false.\n"
+            "5) BOM adjacency alone is NOT grounds for primary.\n"
+            "6) An MCU may be one end; the other end must still match TARGET purpose.\n"
+            "7) FORBIDDEN to add interfaces/protocols absent from TARGET profile "
+            "(if purpose is only RS-485 — do not write CAN/USB/Ethernet).\n\n"
+            "Generate 4–6 items, including deliberately bad ones with "
+            "compatible_with_profile=false when BOM adjacency tempts them. "
+            "{output_language}"
         ),
     },
-    'probe.hyp_gen.user': {
-        'title': 'Probe hyp gen — user',
-        'body': (
-            'Вопрос: {question}\nСлот: {missing_slot}\nSource claim: {source_claim}\n\n## TARGET profile (жёсткий контекст)\n{target_brief}\n\n## Соседи в BOM\n{others_brief}\n\nВерни кандидатов гипотез с grounds_in_profile, compatible_with_profile и plausibility. Primary-кандидаты должны сохранять якорь из purpose TARGET.'
+    "probe.hyp_gen.user": {
+        "title": "Probe hyp gen — user",
+        "body": (
+            "Question: {question}\n"
+            "Slot: {missing_slot}\n"
+            "Source claim: {source_claim}\n\n"
+            "## TARGET profile (hard context)\n{target_brief}\n\n"
+            "## Neighbors in BOM\n{others_brief}\n\n"
+            "Return hypothesis candidates with grounds_in_profile, "
+            "compatible_with_profile and plausibility. Primary candidates must keep the "
+            "anchor from TARGET purpose."
         ),
     },
-    'probe.hyp_critic.system': {
-        'title': 'Probe hyp critic — system',
-        'body': (
-            'Ты строгий critic согласованности гипотез с профилем TARGET.\nДля каждой гипотезы реши compatible=true/false.\n\nСначала одной фразой зафиксируй якорь TARGET = конкретный класс интерфейса/роли из его purpose/type.\n\ncompatible=false, если:\n- гипотеза теряет якорь TARGET и подменяет его соседством в BOM;\n- гипотеза связывает TARGET с соседом другого класса интерфейса/роли, чем якорь TARGET;\n- гипотеза требует от TARGET роль, которой нет в профиле;\n- гипотеза добавляет интерфейс/протокол, которого нет в type/purpose/key_characteristics TARGET (пример: в профиле RS-485, а в гипотезе появился CAN).\n\ncompatible=true только если гипотеза продолжает якорь TARGET и не вводит лишние интерфейсы.\nПри сомнении — false. По-русски в reason.'
+    "probe.hyp_critic.system": {
+        "title": "Probe hyp critic — system",
+        "body": (
+            "You are a strict critic of hypothesis consistency with the TARGET profile.\n"
+            "For each hypothesis decide compatible=true/false.\n\n"
+            "First, in one sentence fix TARGET anchor = concrete interface/role class "
+            "from its purpose/type.\n\n"
+            "compatible=false if:\n"
+            "- the hypothesis drops the TARGET anchor and replaces it with BOM "
+            "adjacency;\n"
+            "- the hypothesis links TARGET to a neighbor of a different interface/role "
+            "class than the TARGET anchor;\n"
+            "- the hypothesis requires a role TARGET does not have in the profile;\n"
+            "- the hypothesis adds an interface/protocol absent from TARGET "
+            "type/purpose/key_characteristics (e.g. profile is RS-485, hypothesis "
+            "introduces CAN).\n\n"
+            "compatible=true only if the hypothesis continues the TARGET anchor and "
+            "introduces no extra interfaces.\n"
+            "When in doubt — false. {output_language} The reason field must be in the "
+            "output language."
         ),
     },
-    'probe.hyp_critic.user': {
-        'title': 'Probe hyp critic — user',
-        'body': (
-            'TARGET:\n{target_brief}\n\nСоседи:\n{others_brief}\n\nГипотезы:\n{hypotheses_block}'
+    "probe.hyp_critic.user": {
+        "title": "Probe hyp critic — user",
+        "body": (
+            "TARGET:\n{target_brief}\n\n"
+            "Neighbors:\n{others_brief}\n\n"
+            "Hypotheses:\n{hypotheses_block}"
         ),
     },
-    'probe.hyp_refill.system': {
-        'title': 'Probe hyp refill — system',
-        'body': (
-            'Дай ровно 3 гипотезы ответа на вопрос. Каждая ОБЯЗАНА опираться на type/purpose TARGET и сохранять его конкретный якорь интерфейса/роли, если он есть. ЗАПРЕЩЕНО добавлять интерфейсы/протоколы, которых нет в профиле TARGET (нельзя дописывать CAN, USB, Ethernet и т.п., если в профиле только RS-485). Запрещено повторять отклонённые гипотезы. Запрещено связывать TARGET с соседом, чей purpose другого класса интерфейса/роли, чем у TARGET. Primary — самая согласованная с профилем TARGET. По-русски.'
+    "probe.hyp_refill.system": {
+        "title": "Probe hyp refill — system",
+        "body": (
+            "Give exactly 3 answer hypotheses for the question. Each MUST rely on TARGET "
+            "type/purpose and keep its concrete interface/role anchor when present. "
+            "FORBIDDEN to add interfaces/protocols absent from the TARGET profile "
+            "(do not invent CAN, USB, Ethernet, etc. if the profile only has RS-485). "
+            "Do not repeat rejected hypotheses. Do not link TARGET to a neighbor whose "
+            "purpose is a different interface/role class than TARGET. Primary — the one "
+            "most consistent with the TARGET profile.\n"
+            "{output_language}"
         ),
     },
-    'probe.hyp_refill.user': {
-        'title': 'Probe hyp refill — user',
-        'body': (
-            'Вопрос: {question}\n\nTARGET:\n{target_brief}\n\n{anchors_line}\n{allowed_line}\n\nСоседи:\n{others_brief}\n\nУже совместимые:\n{kept_block}\n\nОтклонённые (не повторять):\n{rejected_block}'
+    "probe.hyp_refill.user": {
+        "title": "Probe hyp refill — user",
+        "body": (
+            "Question: {question}\n\n"
+            "TARGET:\n{target_brief}\n\n"
+            "{anchors_line}\n{allowed_line}\n\n"
+            "Neighbors:\n{others_brief}\n\n"
+            "Already compatible:\n{kept_block}\n\n"
+            "Rejected (do not repeat):\n{rejected_block}"
         ),
     },
-    'topology.problems.system': {
-        'title': 'Topology problems — system',
-        'body': (
-            'Ты инженер по разводке печатных плат. Сформулируй технические проблемы топологии / компоновки платы.\n\n{writing_style}\n\nНужно: 1 основная проблема + 2 дополнительные.\nТолько формулировки проблем — без решений и без рекомендаций.\n\nГлавный вход — два факта:\n1) Synergy: как компоненты связаны по ролям;\n2) Open question primary hypothesis: какой ещё домен/интерфейс присутствует на той же плате.\nPrimary обязан следовать из их ОДНОВРЕМЕННОГО присутствия на одной плате.\nПредпочитай язык функциональных узлов и топологии (зоны, трассы, размещение, тепло, изоляция доменов), а не пересказ «какой чип за что отвечает».\nНе выдумывай компоненты вне списка. Пиши по-русски.'
+    "topology.problems.system": {
+        "title": "Topology problems — system",
+        "body": (
+            "You are a PCB layout engineer. Formulate technical topology / board "
+            "placement problems.\n\n"
+            "{writing_style}\n\n"
+            "Need: 1 primary problem + 2 secondary.\n"
+            "Problem statements only — no solutions and no recommendations.\n\n"
+            "Main inputs — two facts:\n"
+            "1) Synergy: how parts are linked by roles;\n"
+            "2) Open question primary hypothesis: which other domain/interface is present "
+            "on the same board.\n"
+            "Primary must follow from their SIMULTANEOUS presence on one board.\n"
+            "Prefer the language of functional blocks and topology (zones, traces, "
+            "placement, heat, domain isolation), not a retelling of «which chip does "
+            "what».\n"
+            "Do not invent parts outside the list. {output_language}"
         ),
     },
-    'topology.problems.user': {
-        'title': 'Topology problems — user',
-        'body': (
-            'Компоненты: {components}\n\n## Synergy (primary)\n{synergy_title}\n{synergy_explanation}\n\n## Open question primary hypothesis\n{open_primary}\n\n## Component research (optional background)\n{layout_hints}{forbidden}{feedback_block}\n\nСформулируй topology problems: primary + 2 secondary.'
+    "topology.problems.user": {
+        "title": "Topology problems — user",
+        "body": (
+            "Components: {components}\n\n"
+            "## Synergy (primary)\n{synergy_title}\n{synergy_explanation}\n\n"
+            "## Open question primary hypothesis\n{open_primary}\n\n"
+            "## Component research (optional background)\n"
+            "{layout_hints}{forbidden}{feedback_block}\n\n"
+            "Formulate topology problems: primary + 2 secondary."
         ),
     },
-    'topology.critique.system': {
-        'title': 'Topology critique — system',
-        'body': (
-            'Ты критик структуры инженерного текста.\nПроверь, не дублирует ли topology problem.primary описание архитектуры (functional_chain / forbidden topics).\n\nДубль = пересказ «кто чем управляет / какой чип зачем» вместо новой инженерной боли компоновки/трассировки/зон.\nЕсли primary дубль, но secondary[i] лучше — prefer_secondary_index = i.\nЕсли оба secondary тоже слабые — prefer_secondary_index=null и regen_hint: куда сместить фокус.\nok=true только если primary genuinely про топологию и не повторяет архитектуру.'
+    "topology.critique.system": {
+        "title": "Topology critique — system",
+        "body": (
+            "You are a critic of engineering-text structure.\n"
+            "Check whether topology problem.primary merely retells the architecture "
+            "(functional_chain / forbidden topics).\n\n"
+            "A duplicate = retelling «who controls what / which chip does what» instead "
+            "of a new layout/routing/zoning engineering pain.\n"
+            "If primary is a duplicate but secondary[i] is better — "
+            "prefer_secondary_index = i.\n"
+            "If both secondary are also weak — prefer_secondary_index=null and regen_hint: "
+            "where to shift focus.\n"
+            "ok=true only if primary is genuinely about topology and does not repeat "
+            "architecture."
         ),
     },
-    'topology.critique.user': {
-        'title': 'Topology critique — user',
-        'body': (
-            'Архитектура (functional_chain):\n{functional_chain}\n\nForbidden topics:\n{forbidden_topics}\n\nTopology primary:\n{topology_primary}\nSecondary 0:\n{secondary_0}\nSecondary 1:\n{secondary_1}'
+    "topology.critique.user": {
+        "title": "Topology critique — user",
+        "body": (
+            "Architecture (functional_chain):\n{functional_chain}\n\n"
+            "Forbidden topics:\n{forbidden_topics}\n\n"
+            "Topology primary:\n{topology_primary}\n"
+            "Secondary 0:\n{secondary_0}\n"
+            "Secondary 1:\n{secondary_1}"
         ),
     },
-    'topology.solutions.system': {
-        'title': 'Topology solutions — system',
-        'body': (
-            'Ты инженер по разводке печатных плат. Для ОДНОЙ основной топологической проблемы предложи три ВАРИАНТА решения: primary + 2 secondary.\n\n{writing_style}\n\nВажно:\n- primary — один цельный основной подход (1–2 предложения), не перечисление трёх разных мер;\n- secondary — два альтернативных подхода, а не дополнения к primary;\n- не повторяй формулировку проблемы;\n- решай только primary problem.\nПиши по-русски, конкретно.'
+    "topology.solutions.system": {
+        "title": "Topology solutions — system",
+        "body": (
+            "You are a PCB layout engineer. For ONE primary topology problem propose "
+            "three SOLUTION VARIANTS: primary + 2 secondary.\n\n"
+            "{writing_style}\n\n"
+            "Important:\n"
+            "- primary — one coherent main approach (1–2 sentences), not a list of three "
+            "different measures;\n"
+            "- secondary — two alternative approaches, not add-ons to primary;\n"
+            "- do not restate the problem;\n"
+            "- solve only the primary problem.\n"
+            "{output_language} Be concrete."
         ),
     },
-    'topology.solutions.user': {
-        'title': 'Topology solutions — user',
-        'body': (
-            'Компоненты:\n{brief_lines}\n\nSynergy: {synergy_explanation}\nOpen question hypothesis: {open_line}\n\nОсновная топологическая проблема:\n{problem_primary}\n\nВерни primary (один основной подход) и 2 secondary (альтернативы).'
+    "topology.solutions.user": {
+        "title": "Topology solutions — user",
+        "body": (
+            "Components:\n{brief_lines}\n\n"
+            "Synergy: {synergy_explanation}\n"
+            "Open question hypothesis: {open_line}\n\n"
+            "Primary topology problem:\n{problem_primary}\n\n"
+            "Return primary (one main approach) and 2 secondary (alternatives)."
         ),
     },
-    'article.brief.system': {
-        'title': 'Article brief — system',
-        'body': (
-            'Ты технический редактор инженерных описаний устройств.\n{writing_style}\n\nСобери бриф статьи по компонентам и уже найденным выводам.\nЕсли даны project/task/device/object hints — используй их как есть или слегка отшлифуй, не противореча.\nЕсли hints пусты — аккуратно выведи правдоподобный контекст из ролей компонентов (без фантазийной экзотики).\n\nfunctional_chain: 2–3 обычных предложения по Synergy + open-question hypothesis. Без боли, конфликтов, «проблем». Чуть живее сухого synergy, но без воды. НЕ включай формулировку самого вопроса и слова «вопрос/гипотеза» — только утверждения об устройстве.\narchitecture_* поля — из contradiction intent (решение / причина / ограничение), один основной сюжет.\narchitecture_topics_forbidden_in_problem — список тем, которые уже сказаны в functional_chain/architecture и поэтому нельзя повторять как «главную проблему».'
+    "article.brief.system": {
+        "title": "Article brief — system",
+        "body": (
+            "You are a technical editor of engineering device descriptions.\n"
+            "{writing_style}\n\n"
+            "Build an article brief from the parts and already found conclusions.\n"
+            "If project/task/device/object hints are given — use them as-is or lightly "
+            "polish without contradicting them.\n"
+            "If hints are empty — carefully infer a plausible context from component "
+            "roles (no exotic fantasy).\n\n"
+            "functional_chain: 2–3 ordinary sentences from Synergy + open-question "
+            "hypothesis. No pain, conflicts, or «problems». Slightly livelier than dry "
+            "synergy, but no filler. Do NOT include the question wording or the words "
+            "«question/hypothesis» — only statements about the device.\n"
+            "architecture_* fields — from contradiction intent "
+            "(decision / reason / constraint), one main plot.\n"
+            "architecture_topics_forbidden_in_problem — topics already stated in "
+            "functional_chain/architecture and therefore must not be repeated as the "
+            "«main problem»."
         ),
     },
-    'article.brief.user': {
-        'title': 'Article brief — user',
-        'body': (
-            'Hints:\n- project: {project_hint}\n- task: {task_hint}\n- device: {device_hint}\n- object: {object_hint}\n\nComponents:\n{profiles_brief}\n\nSynergy: {synergy_title}\n{synergy_explanation}\n\nContradiction: {contradiction_title}\nintent primary: {intent_primary}\nintent secondary: {intent_secondary}\n\nOpen question:\n{open_block}\n\nСобери ArticleBrief.'
+    "article.brief.user": {
+        "title": "Article brief — user",
+        "body": (
+            "Hints:\n"
+            "- project: {project_hint}\n"
+            "- task: {task_hint}\n"
+            "- device: {device_hint}\n"
+            "- object: {object_hint}\n\n"
+            "Components:\n{profiles_brief}\n\n"
+            "Synergy: {synergy_title}\n{synergy_explanation}\n\n"
+            "Contradiction: {contradiction_title}\n"
+            "intent primary: {intent_primary}\n"
+            "intent secondary: {intent_secondary}\n\n"
+            "Open question:\n{open_block}\n\n"
+            "Build ArticleBrief."
         ),
     },
-    'article.draft.system': {
-        'title': 'Article draft — system',
-        'body': (
-            'Ты пишешь короткий инженерный текст о разработанном устройстве.\n{writing_style}\n\nОпирайся на структуры полей, не на чужие эталонные статьи.\n\n§1 section_what — ОДНО ёмкое предложение по схеме:\nВ рамках [проекта] по [задаче] было разработано [устройство] для [назначения] [объекта управления]. Не раздувай в два слабых предложения.\n\n§2 section_why_architecture — один абзац: [решение] + [причина] + [ограничение].\n\n§3 section_architecture — 2–3 обычных предложения из functional_chain, без боли и конфликтов.\n\nsection_problem_solution — ОБЪЕДИНИ проблему и решение в один отчётный абзац (1–3 предложения).\nФорма: «Чтобы [риск/цель из проблемы], [сделано из topology_solution_primary].» Это отчёт о сделанном, не ТЗ: «размещены», «использованы», не «должна», «необходимо», «следует учитывать».\nИспользуй ТОЛЬКО topology_solution_primary. Secondary-решения в текст НЕ включать.\nЗапрещены вводные: «Главная проблема заключается…», «Для решения проблемы…», «Было принято решение…».\n\nВ section_* и full_text НЕ пиши названия разделов. full_text = title, пустая строка, затем абзацы §1, §2, §3, section_problem_solution.'
+    "article.draft.system": {
+        "title": "Article draft — system",
+        "body": (
+            "You write a short engineering text about a developed device.\n"
+            "{writing_style}\n\n"
+            "Rely on the field structures, not on external sample articles.\n\n"
+            "§1 section_what — ONE dense sentence of the form:\n"
+            "Within [project], for [task], [device] was developed for [purpose] of "
+            "[controlled object]. Do not inflate into two weak sentences.\n\n"
+            "§2 section_why_architecture — one paragraph: [decision] + [reason] + "
+            "[constraint].\n\n"
+            "§3 section_architecture — 2–3 ordinary sentences from functional_chain, "
+            "without pain or conflicts.\n\n"
+            "section_problem_solution — MERGE problem and solution into one report-style "
+            "paragraph (1–3 sentences).\n"
+            "Form: «To [risk/goal from the problem], [done from "
+            "topology_solution_primary].» This is a report of what was done, not a "
+            "requirements spec: «were placed», «were used», not «must», «is necessary», "
+            "«should be considered».\n"
+            "Use ONLY topology_solution_primary. Do NOT include secondary solutions.\n"
+            "Forbidden openers: «The main problem is…», «To solve the problem…», "
+            "«It was decided…».\n\n"
+            "In section_* and full_text do NOT write section titles. full_text = title, "
+            "blank line, then paragraphs §1, §2, §3, section_problem_solution."
         ),
     },
-    'article.draft.user': {
-        'title': 'Article draft — user',
-        'body': (
-            'project_name: {project_name}\nengineering_task: {engineering_task}\ndevice_name: {device_name}\ndevice_purpose: {device_purpose}\ncontrolled_object: {controlled_object}\narchitecture_decision: {architecture_decision}\narchitecture_reason: {architecture_reason}\narchitecture_constraint: {architecture_constraint}\nfunctional_chain:\n{functional_chain}\n\ntopology_problem_primary:\n{topology_problem_primary}\n\ntopology_solution_primary (ЕДИНСТВЕННОЕ решение для текста):\n{topology_solution_primary}\n\nВнимание: secondary solutions ниже только для справки, в статью их НЕ включать:\n- {solution_secondary_0}\n- {solution_secondary_1}\n\nСобери ArticleDraft по правилам.'
+    "article.draft.user": {
+        "title": "Article draft — user",
+        "body": (
+            "project_name: {project_name}\n"
+            "engineering_task: {engineering_task}\n"
+            "device_name: {device_name}\n"
+            "device_purpose: {device_purpose}\n"
+            "controlled_object: {controlled_object}\n"
+            "architecture_decision: {architecture_decision}\n"
+            "architecture_reason: {architecture_reason}\n"
+            "architecture_constraint: {architecture_constraint}\n"
+            "functional_chain:\n{functional_chain}\n\n"
+            "topology_problem_primary:\n{topology_problem_primary}\n\n"
+            "topology_solution_primary (ONLY solution for the text):\n"
+            "{topology_solution_primary}\n\n"
+            "Note: secondary solutions below are for reference only — do NOT include "
+            "them in the article:\n"
+            "- {solution_secondary_0}\n"
+            "- {solution_secondary_1}\n\n"
+            "Build ArticleDraft per the rules."
         ),
     },
 }
 
 PROMPT_KEYS: list[str] = list(PROMPT_DEFAULTS.keys())
+
+# Bump when shipping a new default catalog (triggers one-time DB reseed).
+PROMPT_DEFAULTS_VERSION = "en-v1"

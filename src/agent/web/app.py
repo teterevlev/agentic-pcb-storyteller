@@ -80,7 +80,7 @@ def login_page(request: Request):
         return RedirectResponse("/", status_code=303)
     err = None
     if not auth.web_password():
-        err = "Задайте WEB_PASSWORD в .env"
+        err = "Set WEB_PASSWORD in .env"
     return templates.TemplateResponse(request, "login.html", _ctx(request, error=err),
     )
 
@@ -90,7 +90,7 @@ async def login_submit(request: Request, password: str = Form("")):
     if auth.try_login(password):
         request.session[auth.SESSION_KEY] = True
         return RedirectResponse("/", status_code=303)
-    return templates.TemplateResponse(request, "login.html", _ctx(request, error="Неверный пароль"),
+    return templates.TemplateResponse(request, "login.html", _ctx(request, error="Incorrect password"),
         status_code=401,
     )
 
@@ -128,7 +128,10 @@ def job_new(request: Request, preset: int | None = None):
                 "object_hint": p["object_hint"],
             }
     presets = db.list_hint_presets(path=_db(), limit=15)
-    return templates.TemplateResponse(request, "job_new.html", _ctx(request, hints=hints, presets=presets, error=None),
+    return templates.TemplateResponse(
+        request,
+        "job_new.html",
+        _ctx(request, hints=hints, presets=presets, output_lang="en", error=None),
     )
 
 
@@ -140,6 +143,7 @@ async def job_create(
     task: str = Form(""),
     device: str = Form(""),
     object_hint: str = Form(""),
+    output_lang: str = Form("en"),
     hitl: str | None = Form(None),
 ):
     if not auth.is_authenticated(request):
@@ -156,7 +160,8 @@ async def job_create(
                     "object_hint": object_hint,
                 },
                 presets=presets,
-                error="Укажите хотя бы один part number",
+                output_lang=output_lang or "en",
+                error="Provide at least one part number",
             ),
             status_code=400,
         )
@@ -166,6 +171,7 @@ async def job_create(
         task_hint=task.strip(),
         device_hint=device.strip(),
         object_hint=object_hint.strip(),
+        output_lang=output_lang,
         auto=not bool(hitl),
         path=_db(),
     )

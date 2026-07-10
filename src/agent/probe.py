@@ -58,8 +58,8 @@ _GENERIC_PURPOSE_TOKENS = {
     "интерфейсы",
 }
 
-# Известные классы интерфейсов/протоколов: гипотеза не может вводить
-# такие токены, если их нет в профиле TARGET.
+# Known interface/protocol classes: a hypothesis must not introduce
+# such tokens if they are absent from the TARGET profile.
 _INTERFACE_VOCAB: tuple[str, ...] = (
     "rs-485",
     "rs485",
@@ -102,7 +102,7 @@ def _normalize_iface(token: str) -> str:
 
 
 def _extract_interface_tokens(text: str) -> set[str]:
-    """Достаёт известные интерфейс/протокол-токены из текста."""
+    """Extract known interface/protocol tokens from text."""
     low = text.lower().replace("²", "2")
     compact = re.sub(r"\s+", "", low)
     found: set[str] = set()
@@ -111,16 +111,16 @@ def _extract_interface_tokens(text: str) -> set[str]:
         needle = raw.lower().replace("²", "2")
         if needle in low or needle.replace("-", "") in compact.replace("-", ""):
             found.add(norm)
-        # отдельное слово can не путать с "can" внутри других слов англ. — уже ок по vocab
-    # также ловим RS‑485 с разными дефисами
+        # standalone word "can" — vocab already avoids false positives inside English words
+    # also match RS-485 with various hyphen styles
     for m in re.finditer(r"rs[\s\-]?(\d{3})", low):
         found.add(f"rs-{m.group(1)}")
     return found
 
 
 def _purpose_anchors(text: str) -> set[str]:
-    """Достаёт нетривиальные якоря из purpose/type (протоколы, шины, роли)."""
-    # Приоритет: конкретные интерфейсы из словаря.
+    """Extract non-trivial anchors from purpose/type (protocols, buses, roles)."""
+    # Priority: concrete interfaces from the vocabulary.
     anchors = _extract_interface_tokens(text)
     if anchors:
         return anchors
@@ -151,13 +151,13 @@ def _hypothesis_preserves_anchors(hypothesis: str, anchors: set[str]) -> bool:
 
 
 def _hypothesis_invents_interfaces(hypothesis: str, allowed: set[str]) -> set[str]:
-    """Интерфейсы в гипотезе, которых нет в профиле TARGET."""
+    """Interfaces mentioned in the hypothesis that are absent from the TARGET profile."""
     mentioned = _extract_interface_tokens(hypothesis)
     if not mentioned:
         return set()
     if not allowed:
-        # если в профиле нет ни одного известного интерфейса —
-        # запрещаем вводить любой из словаря (иначе модель додумает CAN/USB/...)
+        # if the profile lists no known interfaces —
+        # forbid introducing any from the vocabulary (otherwise the model invents CAN/USB/...)
         return mentioned
     return {m for m in mentioned if m not in allowed}
 
@@ -167,7 +167,7 @@ def _ground_hypotheses_for_question(
     target_profile: ComponentProfile,
     all_profiles: list[ComponentProfile],
 ) -> HypothesisTriple:
-    """Генерирует гипотезы, жёстко опираясь на type/purpose target."""
+    """Generate hypotheses strictly grounded in target type/purpose."""
     others = [p for p in all_profiles if p.part_number != target_profile.part_number]
     others_brief = "\n".join(
         (
@@ -209,7 +209,7 @@ def _ground_hypotheses_for_question(
         ]
     )
 
-    # Независимый critic: ещё раз проверить каждую гипотезу против purpose TARGET.
+    # Independent critic: re-check each hypothesis against TARGET purpose.
     critic = probe_model.with_structured_output(HypothesisVerdictSet)
     hypotheses_block = "\n".join(
         f"{i}. {h.text}\n"
@@ -264,21 +264,21 @@ def _ground_hypotheses_for_question(
             ok = ok and verdict.compatible
             if not verdict.compatible:
                 rejected.append(f"{h.text} [{verdict.reason}]")
-        # Детерминированный якорь из purpose TARGET: если якорь есть —
-        # гипотеза должна его сохранять (универсально, не доменно).
+        # Deterministic anchor from TARGET purpose: if anchors exist —
+        # the hypothesis must preserve them (universal, not domain-specific).
         if ok and target_anchors and not _hypothesis_preserves_anchors(
             h.text, target_anchors
         ):
             ok = False
             rejected.append(
-                f"{h.text} [потерян якорь purpose TARGET: {', '.join(sorted(target_anchors))}]"
+                f"{h.text} [lost TARGET purpose anchor: {', '.join(sorted(target_anchors))}]"
             )
-        # Запрет выдуманных интерфейсов/протоколов, которых нет в профиле TARGET.
+        # Forbid invented interfaces/protocols absent from the TARGET profile.
         invented = _hypothesis_invents_interfaces(h.text, allowed_ifaces)
         if ok and invented:
             ok = False
             rejected.append(
-                f"{h.text} [выдуманные интерфейсы вне профиля TARGET: "
+                f"{h.text} [invented interfaces outside TARGET profile: "
                 f"{', '.join(sorted(invented))}]"
             )
         if ok:
@@ -294,23 +294,23 @@ def _ground_hypotheses_for_question(
             secondary=[compatible[1].text, compatible[2].text],
         )
 
-    # Добор только из совместимых формулировок.
+    # Top up only from compatible formulations.
     refill = probe_model.with_structured_output(HypothesisTriple)
-    rejected_block = "\n".join(f"- {x}" for x in rejected) or "нет"
+    rejected_block = "\n".join(f"- {x}" for x in rejected) or "none"
     kept_block = (
         "\n".join(
             f"- {h.text} (grounds: {h.grounds_in_profile})" for h in compatible
         )
-        or "нет"
+        or "none"
     )
     anchors_line = (
-        f"Якоря purpose TARGET (обязательны в гипотезах): {', '.join(sorted(target_anchors))}"
+        f"TARGET purpose anchors (required in hypotheses): {', '.join(sorted(target_anchors))}"
         if target_anchors
-        else "Явных якорей в purpose нет — опирайся на type/purpose целиком."
+        else "No explicit purpose anchors — rely on type/purpose as a whole."
     )
     allowed_line = (
-        f"Разрешённые интерфейсы/протоколы из профиля TARGET: "
-        f"{', '.join(sorted(allowed_ifaces)) if allowed_ifaces else 'нет явных — не выдумывай CAN/USB/Ethernet/и т.п.'}"
+        f"Allowed interfaces/protocols from TARGET profile: "
+        f"{', '.join(sorted(allowed_ifaces)) if allowed_ifaces else 'none explicit — do not invent CAN/USB/Ethernet/etc.'}"
     )
     forced = refill.invoke(
         [
@@ -341,7 +341,7 @@ def _ground_hypotheses_for_question(
             return False
         return True
 
-    # Финальный детерминированный отсев refill.
+    # Final deterministic filter on refill output.
     pool = [forced.primary, *forced.secondary]
     kept = [t for t in pool if _accept(t)]
     for h in compatible:
@@ -359,14 +359,14 @@ def _ground_hypotheses_for_question(
 
 
 def probe_open_questions(state: GraphState) -> dict:
-    """Ищет недосказанные реляционные утверждения и выбирает лучший вопрос."""
+    """Find underspecified relational claims and select the best question."""
     comparison = state["comparison"]
     if comparison is None:
         return {
             "open_questions": ProbeResult(
                 selected=None,
                 candidates=[],
-                notes="Нет comparison — зондирование пропущено.",
+                notes="No comparison — probing skipped.",
             )
         }
 
@@ -417,7 +417,7 @@ def probe_open_questions(state: GraphState) -> dict:
                     touched=", ".join(sorted(touched)) or "—",
                     untouched=", ".join(untouched) or "—",
                     min_quality=MIN_QUESTION_QUALITY,
-                    relational_hints="; ".join(relational_hints) or "нет явных",
+                    relational_hints="; ".join(relational_hints) or "none explicit",
                     synergy_text=synergy_text,
                     contradiction_text=contradiction_text,
                     profiles_text=profiles_text,
@@ -426,7 +426,7 @@ def probe_open_questions(state: GraphState) -> dict:
         ]
     )
 
-    # Пост-фильтр: не принимать selected ниже порога; поправить target_part.
+    # Post-filter: reject selected below threshold; fix target_part.
     valid_pns = set(comparison.components)
     cleaned: list[OpenQuestion] = []
     for q in probe.candidates:
@@ -464,7 +464,7 @@ def probe_open_questions(state: GraphState) -> dict:
                 selected = None
                 probe.notes = (
                     (probe.notes or "")
-                    + f" | selected сброшен: quality < {MIN_QUESTION_QUALITY}."
+                    + f" | selected cleared: quality < {MIN_QUESTION_QUALITY}."
                 ).strip(" |")
 
     if selected is None and cleaned:
@@ -477,7 +477,7 @@ def probe_open_questions(state: GraphState) -> dict:
     if selected is not None and selected.target_part not in profiles_by_pn:
         selected = None
 
-    # Финальные гипотезы: отдельный grounding в профиль TARGET.
+    # Final hypotheses: separate grounding in TARGET profile.
     if selected is not None:
         target = profiles_by_pn[selected.target_part]
         selected.hypotheses = _ground_hypotheses_for_question(

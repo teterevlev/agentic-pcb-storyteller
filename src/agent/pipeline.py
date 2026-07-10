@@ -1,4 +1,4 @@
-"""Оркестрация этапов пайплайна для воркера (без LangGraph interrupt)."""
+"""Pipeline stage orchestration for the worker (no LangGraph interrupt)."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from agent.hitl_logic import (
     build_early_questions,
     build_solution_question,
 )
+from agent.i18n import normalize_output_lang, set_output_lang
 from agent.llm import MAX_TOPOLOGY_REGENS
 from agent.models import ComponentProfile, GraphState
 from agent.probe import probe_open_questions
@@ -22,7 +23,6 @@ from agent.topology import (
     identify_topology_problems,
     propose_topology_solutions,
 )
-
 
 def _merge(state: dict, updates: dict | None) -> dict:
     if not updates:
@@ -43,14 +43,18 @@ def initial_state(
     task_hint: str = "",
     device_hint: str = "",
     object_hint: str = "",
+    output_lang: str = "en",
     hitl: bool = True,
 ) -> dict[str, Any]:
+    lang = normalize_output_lang(output_lang)
+    set_output_lang(lang)
     state: dict[str, Any] = {
         "part_numbers": part_numbers,
         "project_hint": project_hint,
         "task_hint": task_hint,
         "device_hint": device_hint,
         "object_hint": object_hint,
+        "output_lang": lang,
         "hitl": hitl,
         "hitl_early_applied": False,
         "profiles": [],
@@ -68,15 +72,18 @@ def initial_state(
 
 
 def run_research(state: dict) -> dict:
+    lang = normalize_output_lang(state.get("output_lang"))
+    set_output_lang(lang)
     profiles: list[ComponentProfile] = []
     for pn in state["part_numbers"]:
-        result = research_component({"part_number": pn})
+        result = research_component({"part_number": pn, "output_lang": lang})
         profiles.extend(result["profiles"])
     return _merge(state, {"profiles": profiles})
 
 
 def run_until_early_hitl(state: dict) -> dict:
     """Research → compare → probe → brief → topology(+critique)."""
+    set_output_lang(state.get("output_lang"))
     state = run_research(state)
     state = _merge(state, compare_profiles(state))  # type: ignore[arg-type]
     state = _merge(state, probe_open_questions(state))  # type: ignore[arg-type]
@@ -98,7 +105,8 @@ def early_questions_for_state(state: dict) -> list[dict]:
 
 
 def apply_early_and_continue_to_solution_q(state: dict, answers: object) -> dict:
-    """После ответов 1–3: apply → brief → solutions. Возвращает state + solution question."""
+    """After answers 1–3: apply → brief → solutions. Returns state plus solution question."""
+    set_output_lang(state.get("output_lang"))
     state = _merge(state, apply_early_answers(state, answers))  # type: ignore[arg-type]
     state = _merge(state, synthesize_article_brief(state))  # type: ignore[arg-type]
     state = _merge(state, propose_topology_solutions(state))  # type: ignore[arg-type]
@@ -110,7 +118,8 @@ def solution_question_for_state(state: dict) -> dict | None:
 
 
 def finish_after_solution(state: dict, choice: object | None = None) -> dict:
-    """После ответа 4 (или auto): apply solution → article → report."""
+    """After answer 4 (or auto): apply solution → article → report."""
+    set_output_lang(state.get("output_lang"))
     if choice is not None:
         state = _merge(state, apply_solution_answer(state, choice))  # type: ignore[arg-type]
     state = _merge(state, generate_article(state))  # type: ignore[arg-type]
@@ -119,16 +128,16 @@ def finish_after_solution(state: dict, choice: object | None = None) -> dict:
 
 
 def run_auto(state: dict) -> dict:
-    """Полный прогон без HITL-вопросов."""
+    """Full run without HITL questions."""
+    set_output_lang(state.get("output_lang"))
     state = run_until_early_hitl(state)
     state = _merge(state, {"hitl_early_applied": True})
     state = _merge(state, synthesize_article_brief(state))  # type: ignore[arg-type]
     state = _merge(state, propose_topology_solutions(state))  # type: ignore[arg-type]
     return finish_after_solution(state, choice=None)
 
-
 def state_to_serializable(state: dict) -> dict:
-    """Сериализация state для SQLite (Pydantic → dict)."""
+    """Serialize state for SQLite (Pydantic → dict)."""
     out: dict[str, Any] = {}
     for k, v in state.items():
         if hasattr(v, "model_dump"):
@@ -141,7 +150,7 @@ def state_to_serializable(state: dict) -> dict:
 
 
 def state_from_serializable(data: dict) -> dict:
-    """Восстановление state из JSON."""
+    """Restore state from JSON."""
     from agent.models import (
         ArticleBrief,
         ArticleDraft,

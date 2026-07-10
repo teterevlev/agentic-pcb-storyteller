@@ -9,7 +9,7 @@ def _hitl_enabled(state: GraphState) -> bool:
 
 
 def _resolve_hitl_choice(options: list[str], choice: object) -> str:
-    """Разбор ответа HITL: номер варианта или свой текст."""
+    """Parse HITL answer: option index or custom text."""
     if isinstance(choice, dict):
         mode = choice.get("mode")
         if mode == "index" or ("index" in choice and mode != "custom"):
@@ -41,7 +41,7 @@ def _resolve_hitl_choice(options: list[str], choice: object) -> str:
 def _reorder_string_triple(
     primary: str, secondary: list[str], chosen: str
 ) -> tuple[str, list[str]]:
-    """Ставит chosen в primary; остальные два — в secondary."""
+    """Move chosen to primary; put the other two in secondary."""
     options = [primary, *secondary]
     rest: list[str] = []
     for opt in options:
@@ -63,7 +63,7 @@ def _choice_question(
     secondary: list[str],
     extra: dict | None = None,
 ) -> dict:
-    """Один вопрос HITL: варианты + метаданные."""
+    """Single HITL question: options plus metadata."""
     item: dict = {
         "id": kind,
         "kind": kind,
@@ -85,11 +85,11 @@ def _apply_choice_to_triple(
 
 
 def _answers_by_id(questions: list[dict], answers: object) -> dict[str, object]:
-    """Сопоставляет ответы batch-interrupt с id вопросов."""
+    """Map batch-interrupt answers to question ids."""
     if isinstance(answers, dict) and "answers" in answers:
         answers = answers["answers"]
     if isinstance(answers, dict):
-        # {id: choice} или уже разобранные значения
+        # {id: choice} or already parsed values
         return answers
     if isinstance(answers, list):
         out: dict[str, object] = {}
@@ -101,7 +101,7 @@ def _answers_by_id(questions: list[dict], answers: object) -> dict[str, object]:
 
 
 def build_early_questions(state: GraphState) -> list[dict]:
-    """Собрать вопросы 1–3 из текущего state (без interrupt)."""
+    """Build questions 1–3 from current state (no interrupt)."""
     questions: list[dict] = []
     comparison = state.get("comparison")
     if comparison is not None:
@@ -109,10 +109,10 @@ def build_early_questions(state: GraphState) -> list[dict]:
         questions.append(
             _choice_question(
                 kind="intent_hypothesis",
-                title="1. Гипотеза цели объединения компонентов",
+                title="1. BOM integration intent hypothesis",
                 prompt=(
-                    "Выберите основную гипотезу: зачем так собрали BOM. "
-                    "Номер варианта или свой текст."
+                    "Choose the primary hypothesis: why the BOM was assembled this way. "
+                    "Enter an option number or custom text."
                 ),
                 primary=h.primary,
                 secondary=h.secondary,
@@ -126,11 +126,11 @@ def build_early_questions(state: GraphState) -> list[dict]:
         questions.append(
             _choice_question(
                 kind="open_question_hypothesis",
-                title="2. Гипотеза ответа на открытый вопрос",
+                title="2. Open-question answer hypothesis",
                 prompt=(
-                    f"Вопрос: {q.question}\n"
-                    "Выберите основную гипотезу ответа. "
-                    "Номер варианта или свой текст."
+                    f"Question: {q.question}\n"
+                    "Choose the primary answer hypothesis. "
+                    "Enter an option number or custom text."
                 ),
                 primary=q.hypotheses.primary,
                 secondary=q.hypotheses.secondary,
@@ -146,10 +146,10 @@ def build_early_questions(state: GraphState) -> list[dict]:
         questions.append(
             _choice_question(
                 kind="topology_problem",
-                title="3. Основная топологическая проблема",
+                title="3. Primary topology problem",
                 prompt=(
-                    "Выберите основную проблему разводки/топологии. "
-                    "Номер варианта или свой текст."
+                    "Choose the primary routing/topology problem. "
+                    "Enter an option number or custom text."
                 ),
                 primary=problems.primary,
                 secondary=problems.secondary,
@@ -167,10 +167,10 @@ def build_solution_question(state: GraphState) -> dict | None:
         problem = state["topology_problems"].primary
     return _choice_question(
         kind="topology_solution",
-        title="4. Основное решение топологической проблемы",
+        title="4. Primary topology solution",
         prompt=(
-            "Выберите основное решение для статьи. "
-            "Введите номер варианта или свой текст."
+            "Choose the primary solution for the article. "
+            "Enter an option number or custom text."
         ),
         primary=solutions.primary,
         secondary=solutions.secondary,
@@ -179,7 +179,7 @@ def build_solution_question(state: GraphState) -> dict | None:
 
 
 def apply_early_answers(state: GraphState, answers: object) -> dict:
-    """Применить ответы на вопросы 1–3 к state-полям."""
+    """Apply answers to questions 1–3 to state fields."""
     from agent.models import HypothesisTriple, TopologyProblemSet
 
     questions = build_early_questions(state)

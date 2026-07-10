@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from string import Formatter
 
+from agent.i18n import get_output_lang, output_language_instruction
 from agent.llm import WRITING_STYLE
 from agent.prompts.defaults import PROMPT_DEFAULTS, PROMPT_KEYS
 
@@ -17,7 +18,7 @@ def set_db_path(path: Path | str | None) -> None:
 
 
 def list_prompt_meta() -> list[dict[str, str]]:
-    """Ключи с title (из defaults; title в DB может отличаться)."""
+    """Keys with title (from defaults; DB title may differ)."""
     items = []
     for key in PROMPT_KEYS:
         meta = PROMPT_DEFAULTS[key]
@@ -38,7 +39,7 @@ def default_title(key: str) -> str:
 
 
 def get(key: str, *, path: Path | str | None = None) -> str:
-    """Тело промпта: из SQLite, иначе default."""
+    """Prompt body: from SQLite if present, otherwise default."""
     if key not in PROMPT_DEFAULTS:
         raise KeyError(f"unknown prompt key: {key}")
     try:
@@ -54,21 +55,28 @@ def get(key: str, *, path: Path | str | None = None) -> str:
 
 
 def render(key: str, *, path: Path | str | None = None, **kwargs) -> str:
-    """Подставить плейсхолдеры. Автоматически добавляет writing_style."""
+    """Substitute placeholders. Adds writing_style and output_language."""
+    lang = kwargs.pop("output_lang", None) or get_output_lang()
+    instruction = output_language_instruction(lang)
     template = get(key, path=path)
-    params = {"writing_style": WRITING_STYLE, **kwargs}
-    # Безопасная подстановка только известных полей шаблона
+    params = {
+        "writing_style": WRITING_STYLE,
+        "output_language": instruction,
+        "output_lang": lang,
+        **kwargs,
+    }
     names = {
         name
         for _, name, _, _ in Formatter().parse(template)
         if name
     }
-    missing = names - set(params)
-    if missing:
-        # пустые строки для необязательных, чтобы не падать
-        for m in missing:
-            params.setdefault(m, "")
-    return template.format(**{k: params[k] for k in names})
+    for m in names - set(params):
+        params.setdefault(m, "")
+    text = template.format(**{k: params[k] for k in names})
+    # Legacy DB prompts without placeholder — still append output language
+    if "output_language" not in names:
+        text = f"{text.rstrip()}\n\n{instruction}"
+    return text
 
 
 def save(key: str, body: str, *, path: Path | str | None = None) -> None:

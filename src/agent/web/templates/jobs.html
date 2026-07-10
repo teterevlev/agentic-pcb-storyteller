@@ -3,12 +3,12 @@
 {% block content %}
 <h1>Jobs</h1>
 <p class="muted">
-  <a href="/jobs/new">+ Новый job</a>
-  · <a href="/questions">Вопросы{% if pending_n %} ({{ pending_n }}){% endif %}</a>
+  <a href="/jobs/new">+ New job</a>
+  · <a href="/questions">Questions{% if pending_n %} ({{ pending_n }}){% endif %}</a>
 </p>
 <div class="card">
   {% if not jobs %}
-  <p class="muted">Пока нет jobs.</p>
+  <p class="muted">No jobs yet.</p>
   {% else %}
   <table class="table">
     <thead>
@@ -16,6 +16,7 @@
         <th>ID</th>
         <th>Status</th>
         <th>Mode</th>
+        <th>Lang</th>
         <th>Parts</th>
         <th>Updated</th>
       </tr>
@@ -26,6 +27,7 @@
         <td><a href="/jobs/{{ j.id }}">{{ j.id[:8] }}…</a></td>
         <td><span class="badge {{ j.status }}">{{ j.status }}</span></td>
         <td>{% if j.auto %}auto{% else %}hitl{% endif %}</td>
+        <td>{{ j.output_lang }}</td>
         <td>{{ j.part_numbers | join(', ') }}</td>
         <td class="muted">{{ j.updated_at | ts }}</td>
       </tr>

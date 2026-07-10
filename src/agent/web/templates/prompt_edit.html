@@ -1,20 +1,20 @@
 {% extends "base.html" %}
 {% block title %}{{ key }} — Prompts{% endblock %}
 {% block content %}
-<p><a href="/prompts">← Все промпты</a></p>
+<p><a href="/prompts">← All prompts</a></p>
 <h1>{{ title }}</h1>
 <p class="muted"><code>{{ key }}</code>
   {% if is_default %}· default{% else %}· <span class="ok">modified</span>{% endif %}
 </p>
-{% if saved %}<p class="ok">Сохранено.</p>{% endif %}
+{% if saved %}<p class="ok">Saved.</p>{% endif %}
 
 <form method="post" action="/prompts/{{ key }}">
-  <label>Body (плейсхолдеры <code>{name}</code> сохраняйте)</label>
+  <label>Body (keep <code>{name}</code> placeholders)</label>
   <textarea name="body" spellcheck="false">{{ body }}</textarea>
   <div class="actions">
     <button class="btn" type="submit" name="action" value="save">Save</button>
     <button class="btn secondary" type="submit" name="action" value="reset"
-            onclick="return confirm('Сбросить к default?')">Reset to default</button>
+            onclick="return confirm('Reset to default?')">Reset to default</button>
   </div>
 </form>
 {% endblock %}

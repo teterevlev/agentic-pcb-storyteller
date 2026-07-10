@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Questions — PCB Console{% endblock %}
 {% block content %}
-<h1>Неотвеченные вопросы</h1>
+<h1>Pending questions</h1>
 {% if not items %}
-<div class="card"><p class="muted">Очередь пуста.</p></div>
+<div class="card"><p class="muted">Queue is empty.</p></div>
 {% endif %}
 
 {% for item in items %}
@@ -33,10 +33,10 @@
       </label>
     </div>
     {% endfor %}
-    <label>Или свой текст</label>
-    <input type="text" name="text" placeholder="свой вариант (перекроет номер, если заполнен)">
+    <label>Or custom text</label>
+    <input type="text" name="text" placeholder="custom answer (overrides index if filled)">
     <div class="actions">
-      <button class="btn" type="submit">Ответить</button>
+      <button class="btn" type="submit">Answer</button>
     </div>
   </form>
 </div>

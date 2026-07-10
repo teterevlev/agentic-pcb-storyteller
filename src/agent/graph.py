@@ -21,7 +21,7 @@ from agent.topology import (
 
 
 def _skip_hitl_batch(state: GraphState) -> dict:
-    """Studio/auto: без interrupt — помечаем early HITL как применённый."""
+    """Studio/auto: no interrupt — mark early HITL as applied."""
     return {"hitl_early_applied": True}
 
 
@@ -77,7 +77,7 @@ def _build_graph_builder() -> StateGraph:
 
 
 def build_graph(*, hitl: bool = False, checkpointer=None):
-    """Собирает граф для Studio. HITL в проде — через pcb-ui / pcb-worker."""
+    """Build graph for Studio. Production HITL runs via pcb-ui / pcb-worker."""
     kwargs: dict = {"name": "PCB Component Describer"}
     if checkpointer is not None:
         kwargs["checkpointer"] = checkpointer

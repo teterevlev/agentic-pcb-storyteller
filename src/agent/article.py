@@ -10,7 +10,7 @@ from agent.prompts import render
 from agent.research import _ordered_profiles
 
 def synthesize_article_brief(state: GraphState) -> dict:
-    """Досбор контекста для статьи: §1 + связка архитектуры без боли."""
+    """Assemble article context: §1 plus architecture linkage without pain points."""
     comparison = state.get("comparison")
     if comparison is None:
         return {"article_brief": None}
@@ -21,7 +21,7 @@ def synthesize_article_brief(state: GraphState) -> dict:
         for p in profiles
     )
     oq = state.get("open_questions")
-    open_block = "нет"
+    open_block = "none"
     if oq and oq.selected is not None:
         open_block = (
             f"target={oq.selected.target_part}\n"
@@ -68,7 +68,7 @@ def synthesize_article_brief(state: GraphState) -> dict:
 
 
 def _compose_article_full_text(article: ArticleDraft) -> str:
-    """Склеивает статью без названий разделов."""
+    """Concatenate article sections without section headings."""
     parts = [
         article.title.strip(),
         "",
@@ -96,13 +96,13 @@ def _strip_meta_openers(text: str, openers: tuple[str, ...]) -> str:
     for opener in openers:
         if low.startswith(opener.lower()):
             t = t[len(opener) :].lstrip(" :—-")
-            # если после вырезания осталась строчная — ок
+            # lowercase remainder after stripping is acceptable
             break
     return t.strip()
 
 
 def generate_article(state: GraphState) -> dict:
-    """Генерирует статью: §1–§3 + объединённый отчёт проблема/решение."""
+    """Generate article: §1–§3 plus combined problem/solution section."""
     brief = state.get("article_brief")
     problems = state.get("topology_problems")
     solutions = state.get("topology_solutions")

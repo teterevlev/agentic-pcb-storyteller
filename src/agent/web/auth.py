@@ -21,8 +21,8 @@ def session_secret() -> str:
     secret = (os.getenv(SESSION_SECRET_ENV) or "").strip()
     if secret:
         return secret
-    # стабильный fallback из пароля, чтобы сессии не слетали при каждом рестарте
-    # в проде задайте WEB_SESSION_SECRET явно
+    # stable fallback derived from password so sessions survive restarts
+    # in production set WEB_SESSION_SECRET explicitly
     pw = web_password() or "dev"
     return secrets.token_hex(16) if not pw else f"pcb-{pw}-session"
 
@@ -35,7 +35,7 @@ def require_user(request: Request) -> None:
     if not web_password():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="WEB_PASSWORD не задан в окружении",
+            detail="WEB_PASSWORD is not set in the environment",
         )
     if not is_authenticated(request):
         raise HTTPException(

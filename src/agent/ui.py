@@ -1,4 +1,4 @@
-"""Интерфейс: submit / questions / answer / results (+ spawn worker)."""
+"""UI: submit / questions / answer / results (+ spawn worker)."""
 
 from __future__ import annotations
 
@@ -17,10 +17,10 @@ def default_db() -> Path:
 
 
 def spawn_worker(db_path: Path) -> None:
-    """Поднять воркер subprocess’ом, если не запущен (lock занят — ок)."""
+    """Start worker subprocess if not running (lock held is OK)."""
     env = os.environ.copy()
     env["PCB_DB"] = str(db_path.resolve())
-    # Detach: не ждём завершения
+    # Detach: do not wait for completion
     subprocess.Popen(
         [sys.executable, "-m", "agent.worker", "--db", str(db_path.resolve())],
         env=env,
@@ -28,7 +28,7 @@ def spawn_worker(db_path: Path) -> None:
         stderr=subprocess.DEVNULL,
         start_new_session=True,
     )
-    # дать воркеру шанс взять lock
+    # give the worker a moment to acquire the lock
     time.sleep(0.05)
 
 
@@ -40,12 +40,13 @@ def cmd_submit(args: argparse.Namespace) -> int:
         task_hint=args.task or "",
         device_hint=args.device or "",
         object_hint=args.object_hint or "",
+        output_lang=args.lang,
         auto=not bool(args.hitl),
         path=db_path,
     )
     mode = "hitl" if args.hitl else "auto"
     print(f"job_id={job.id}")
-    print(f"status={job.status} mode={mode}")
+    print(f"status={job.status} mode={mode} lang={job.output_lang}")
     print(f"parts={', '.join(job.part_numbers)}")
     spawn_worker(db_path)
     print("worker spawned")
@@ -56,7 +57,7 @@ def cmd_questions(args: argparse.Namespace) -> int:
     db_path = args.db
     pending = db.list_pending_questions(path=db_path)
     if not pending:
-        print("Нет неотвеченных вопросов.")
+        print("No unanswered questions.")
         return 0
     for q in pending:
         job = db.get_job(q.job_id, path=db_path)
@@ -108,7 +109,7 @@ def cmd_results(args: argparse.Namespace) -> int:
     if not job_id:
         jobs = db.list_jobs(path=db_path, limit=1)
         if not jobs:
-            print("Нет jobs.", file=sys.stderr)
+            print("No jobs.", file=sys.stderr)
             return 1
         job_id = jobs[0].id
     job = db.get_job(job_id, path=db_path)
@@ -121,15 +122,15 @@ def cmd_results(args: argparse.Namespace) -> int:
     if args.article_only:
         art = db.get_artifact(job.id, "article", path=db_path)
         if not art:
-            print("(article ещё нет)")
+            print("(article not ready yet)")
             return 0
         text = art.get("full_text") if isinstance(art, dict) else str(art)
         print(text)
         return 0
     report = db.get_artifact(job.id, "report", path=db_path)
     if report is None:
-        print("(report ещё нет; status=%s)" % job.status)
-        # показать краткий статус артефактов
+        print("(report not ready yet; status=%s)" % job.status)
+        # show brief artifact status
         for stage in (
             "profiles",
             "comparison",
@@ -148,7 +149,7 @@ def cmd_status(args: argparse.Namespace) -> int:
     db_path = args.db
     jobs = db.list_jobs(path=db_path, limit=args.limit)
     if not jobs:
-        print("Нет jobs.")
+        print("No jobs.")
         return 0
     pending = db.list_pending_questions(path=db_path)
     print(f"pending_questions={len(pending)}")
@@ -158,7 +159,7 @@ def cmd_status(args: argparse.Namespace) -> int:
     for j in jobs:
         print(
             f"{j.id[:8]}…  {j.status:12}  auto={int(j.auto)}  "
-            f"{', '.join(j.part_numbers)}"
+            f"lang={j.output_lang}  {', '.join(j.part_numbers)}"
         )
     return 0
 
@@ -171,46 +172,52 @@ def build_parser() -> argparse.ArgumentParser:
         "--db",
         type=Path,
         default=default_db(),
-        help="Путь к SQLite (или PCB_DB)",
+        help="Path to SQLite database (or set PCB_DB)",
     )
     sub = p.add_subparsers(dest="command", required=True)
 
     s = sub.add_parser(
         "submit",
         help=(
-            "Создать job и запустить воркер. "
-            "По умолчанию auto: везде primary без вопросов. "
-            "С --hitl — вопросы пользователю."
+            "Create a job and start the worker. "
+            "Default auto mode uses primary choices everywhere without questions. "
+            "With --hitl, prompts the user for choices."
         ),
     )
     s.add_argument("part_numbers", nargs="+")
     s.add_argument(
         "--hitl",
         action="store_true",
-        help="Human-in-the-loop: спрашивать выбор вариантов",
+        help="Human-in-the-loop: prompt for option choices",
     )
     s.add_argument("--project", default="")
     s.add_argument("--task", default="")
     s.add_argument("--device", default="")
     s.add_argument("--object", dest="object_hint", default="")
+    s.add_argument(
+        "--lang",
+        choices=["en", "ru"],
+        default="en",
+        help="Generation language en|ru (default: en)",
+    )
     s.set_defaults(func=cmd_submit)
 
-    q = sub.add_parser("questions", help="Показать неотвеченные вопросы")
+    q = sub.add_parser("questions", help="Show unanswered questions")
     q.set_defaults(func=cmd_questions)
 
-    a = sub.add_parser("answer", help="Ответить на вопрос")
+    a = sub.add_parser("answer", help="Answer a question")
     a.add_argument("question_id")
     g = a.add_mutually_exclusive_group(required=True)
-    g.add_argument("--index", type=int, help="Номер варианта (1-based)")
-    g.add_argument("--text", type=str, help="Свой вариант")
+    g.add_argument("--index", type=int, help="Option number (1-based)")
+    g.add_argument("--text", type=str, help="Custom answer text")
     a.set_defaults(func=cmd_answer)
 
-    r = sub.add_parser("results", help="Показать результаты job")
+    r = sub.add_parser("results", help="Show job results")
     r.add_argument("job_id", nargs="?", default=None)
     r.add_argument("--article-only", action="store_true")
     r.set_defaults(func=cmd_results)
 
-    st = sub.add_parser("status", help="Статус jobs")
+    st = sub.add_parser("status", help="Job status")
     st.add_argument("--limit", type=int, default=20)
     st.set_defaults(func=cmd_status)
 

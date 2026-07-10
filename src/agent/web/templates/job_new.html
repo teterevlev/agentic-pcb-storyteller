@@ -1,56 +1,63 @@
 {% extends "base.html" %}
 {% block title %}New job — PCB Console{% endblock %}
 {% block content %}
-<h1>Новый job</h1>
+<h1>New job</h1>
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 
 <div class="card">
   <form method="post" action="/jobs/new">
-    <label>Part numbers (через пробел или запятую)</label>
+    <label>Part numbers (space or comma separated)</label>
     <input type="text" name="part_numbers" placeholder="L297 L298 ISO1450 STM32F303" required>
 
-    <label><input type="checkbox" name="hitl" value="1"> HITL (спрашивать варианты)</label>
-    <p class="muted">Без галки — auto: везде primary.</p>
+    <label><input type="checkbox" name="hitl" value="1"> HITL (ask for choices)</label>
+    <p class="muted">Unchecked = auto: always take primary.</p>
 
-    <p class="muted">Подсказки для §1 статьи. Можно оставить пустыми — бриф выведет контекст из ролей BOM.</p>
+    <label for="output_lang">Generation language</label>
+    <select name="output_lang" id="output_lang">
+      <option value="en" {% if output_lang != 'ru' %}selected{% endif %}>English (default)</option>
+      <option value="ru" {% if output_lang == 'ru' %}selected{% endif %}>Russian</option>
+    </select>
+    <p class="muted">Free-text language for profiles, hypotheses, and the article.</p>
+
+    <p class="muted">Hints for article §1. Leave empty to infer context from BOM roles.</p>
     <div class="row">
       <div>
-        <label for="project">Проект</label>
-        <p class="field-hint">Система / изделие, в рамках которого делается плата</p>
+        <label for="project">Project</label>
+        <p class="field-hint">System / product the board belongs to</p>
         <input type="text" name="project" id="project" value="{{ hints.project_hint }}"
-               placeholder="мобильный робот">
+               placeholder="mobile robot">
       </div>
       <div>
-        <label for="task">Задача</label>
-        <p class="field-hint">Инженерная задача одной фразой</p>
+        <label for="task">Task</label>
+        <p class="field-hint">Engineering task in one phrase</p>
         <input type="text" name="task" id="task" value="{{ hints.task_hint }}"
-               placeholder="точное позиционирование привода">
+               placeholder="precise actuator positioning">
       </div>
     </div>
     <div class="row">
       <div>
-        <label for="device">Устройство</label>
-        <p class="field-hint">Что разработано: имя модуля / платы</p>
+        <label for="device">Device</label>
+        <p class="field-hint">What was developed: module / board name</p>
         <input type="text" name="device" id="device" value="{{ hints.device_hint }}"
-               placeholder="модуль управления шаговым приводом">
+               placeholder="stepper drive control module">
       </div>
       <div>
-        <label for="object_hint">Объект управления</label>
-        <p class="field-hint">Чем управляет устройство / что приводится в движение</p>
+        <label for="object_hint">Controlled object</label>
+        <p class="field-hint">What the device controls / drives</p>
         <input type="text" name="object_hint" id="object_hint" value="{{ hints.object_hint }}"
-               placeholder="шаговый привод / узел поворота колеса">
+               placeholder="stepper drive / wheel steering joint">
       </div>
     </div>
     <div class="actions">
-      <button class="btn" type="submit">Создать и запустить воркер</button>
+      <button class="btn" type="submit">Create and start worker</button>
     </div>
   </form>
 </div>
 
 {% if presets %}
 <div class="card">
-  <h2>Недавние hints</h2>
-  <p class="muted">Клик подставит значения в форму (или откроет с preset).</p>
+  <h2>Recent hints</h2>
+  <p class="muted">Click to fill the form (or open with preset).</p>
   {% for p in presets %}
   <a class="preset" href="/jobs/new?preset={{ p.id }}">
     <strong>{{ p.project_hint or '—' }}</strong> · {{ p.task_hint or '—' }}<br>

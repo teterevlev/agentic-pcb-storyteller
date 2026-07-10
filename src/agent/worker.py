@@ -1,4 +1,4 @@
-"""Воркер: drain очереди jobs из SQLite."""
+"""Worker: drain job queue from SQLite."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import uuid
 from pathlib import Path
 
 from agent import db
+from agent.i18n import set_output_lang
 from agent.pipeline import (
     early_questions_for_state,
     finish_after_solution,
@@ -53,18 +54,24 @@ def _job_context(job: db.Job) -> dict:
         "task_hint": job.task_hint,
         "device_hint": job.device_hint,
         "object_hint": job.object_hint,
+        "output_lang": job.output_lang,
         "auto": job.auto,
     }
 
 
 def _process_new_job(job: db.Job, db_path: Path) -> None:
-    print(f"[worker] job {job.id[:8]}… start ({'auto' if job.auto else 'hitl'})", flush=True)
+    print(
+        f"[worker] job {job.id[:8]}… start "
+        f"({'auto' if job.auto else 'hitl'}, lang={job.output_lang})",
+        flush=True,
+    )
     state = initial_state(
         job.part_numbers,
         project_hint=job.project_hint,
         task_hint=job.task_hint,
         device_hint=job.device_hint,
         object_hint=job.object_hint,
+        output_lang=job.output_lang,
         hitl=not job.auto,
     )
     if job.auto:
@@ -119,6 +126,9 @@ def _resume_job(job: db.Job, db_path: Path) -> None:
     if not job.state:
         raise RuntimeError(f"job {job.id} has no state to resume")
     state = state_from_serializable(job.state)
+    if not state.get("output_lang"):
+        state["output_lang"] = job.output_lang
+    set_output_lang(state.get("output_lang") or job.output_lang)
     all_q = db.questions_for_job(job.id, path=db_path)
     answered = [q for q in all_q if q.status == "answered"]
     pending = [q for q in all_q if q.status == "pending"]
@@ -215,7 +225,7 @@ def _resume_job(job: db.Job, db_path: Path) -> None:
 
 
 def process_once(db_path: Path) -> bool:
-    """Один тик: resume или claim. True если была работа."""
+    """Single tick: resume or claim. True if work was done."""
     did = False
     for job in db.find_resumable_jobs(path=db_path):
         db.update_job(job.id, status="running", path=db_path)
@@ -281,13 +291,13 @@ def main(argv: list[str] | None = None) -> int:
         "--db",
         type=Path,
         default=Path(os.getenv("PCB_DB", "data/pcb.db")),
-        help="Путь к SQLite",
+        help="Path to SQLite database",
     )
     p.add_argument(
         "--idle-passes",
         type=int,
         default=2,
-        help="Сколько пустых проходов до выхода",
+        help="Number of idle passes before exit",
     )
     args = p.parse_args(argv)
     return run_worker(args.db, idle_passes=args.idle_passes)

@@ -3,14 +3,14 @@
 {% block content %}
 <div class="login-box card">
   <h1>PCB Console</h1>
-  <p class="muted">Пароль из <code>WEB_PASSWORD</code></p>
+  <p class="muted">Password from <code>WEB_PASSWORD</code></p>
   {% if error %}<p class="error">{{ error }}</p>{% endif %}
   {% if web_password_set %}
   <form method="post" action="/login">
-    <label>Пароль</label>
+    <label>Password</label>
     <input type="password" name="password" autofocus required>
     <div class="actions">
-      <button class="btn" type="submit">Войти</button>
+      <button class="btn" type="submit">Sign in</button>
     </div>
   </form>
   {% endif %}

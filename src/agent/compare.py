@@ -61,7 +61,7 @@ def compare_profiles(state: GraphState) -> dict:
 
     profiles = _ordered_profiles(state)
     if len(profiles) < 2:
-        raise ValueError("Для сопоставления нужно минимум 2 компонента")
+        raise ValueError("At least 2 components required for comparison")
 
     profiles_text = "\n\n".join(_format_profile(p) for p in profiles)
     part_list = ", ".join(p.part_number for p in profiles)

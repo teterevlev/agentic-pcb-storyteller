@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     task_hint TEXT NOT NULL DEFAULT '',
     device_hint TEXT NOT NULL DEFAULT '',
     object_hint TEXT NOT NULL DEFAULT '',
+    output_lang TEXT NOT NULL DEFAULT 'en',
     auto INTEGER NOT NULL DEFAULT 0,
     state_json TEXT,
     error TEXT,
@@ -100,6 +101,7 @@ class Job:
     task_hint: str
     device_hint: str
     object_hint: str
+    output_lang: str
     auto: bool
     state: dict | None
     error: str | None
@@ -125,29 +127,68 @@ class Question:
     answered_at: float | None
 
 
+def _migrate_jobs(conn: sqlite3.Connection) -> None:
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(jobs)").fetchall()}
+    if "output_lang" not in cols:
+        conn.execute(
+            "ALTER TABLE jobs ADD COLUMN output_lang TEXT NOT NULL DEFAULT 'en'"
+        )
+
+
+_PROMPTS_VERSION_KEY = "prompts_defaults_version"
+
+
 def ensure_db(path: Path | str | None = None) -> Path:
     db_path = Path(path or DEFAULT_DB)
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with connect(db_path) as conn:
         conn.executescript(SCHEMA)
+        _migrate_jobs(conn)
     seed_prompts(db_path)
     return db_path
 
 
 def seed_prompts(path: Path | str | None = None) -> None:
-    """Вставить default-промпты, если ключа ещё нет (не затирать правки)."""
-    from agent.prompts.defaults import PROMPT_DEFAULTS
+    """Insert missing defaults. On catalog version bump, replace all prompt bodies."""
+    from agent.prompts.defaults import PROMPT_DEFAULTS, PROMPT_DEFAULTS_VERSION
 
     now = _now()
     with connect(path) as conn:
+        row = conn.execute(
+            "SELECT value FROM app_settings WHERE key = ?",
+            (_PROMPTS_VERSION_KEY,),
+        ).fetchone()
+        current = row["value"] if row else None
+        version_changed = current != PROMPT_DEFAULTS_VERSION
+
         for key, meta in PROMPT_DEFAULTS.items():
-            conn.execute(
-                """
-                INSERT OR IGNORE INTO prompts (key, title, body, updated_at)
-                VALUES (?, ?, ?, ?)
-                """,
-                (key, meta["title"], meta["body"], now),
-            )
+            existing = conn.execute(
+                "SELECT body FROM prompts WHERE key = ?", (key,)
+            ).fetchone()
+            if existing is None:
+                conn.execute(
+                    """
+                    INSERT INTO prompts (key, title, body, updated_at)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    (key, meta["title"], meta["body"], now),
+                )
+            elif version_changed:
+                conn.execute(
+                    """
+                    UPDATE prompts SET title = ?, body = ?, updated_at = ?
+                    WHERE key = ?
+                    """,
+                    (meta["title"], meta["body"], now, key),
+                )
+
+        conn.execute(
+            """
+            INSERT INTO app_settings (key, value) VALUES (?, ?)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value
+            """,
+            (_PROMPTS_VERSION_KEY, PROMPT_DEFAULTS_VERSION),
+        )
 
 
 def get_prompt_body(key: str, *, path: Path | str | None = None) -> str | None:
@@ -218,7 +259,7 @@ def record_hint_usage(
     object_hint: str,
     path: Path | str | None = None,
 ) -> None:
-    """Сохранить hints как last_* и upsert preset при непустых полях."""
+    """Save hints as last_* and upsert preset when any field is non-empty."""
     ensure_db(path)
     now = _now()
     with connect(path) as conn:
@@ -374,7 +415,10 @@ def _now() -> float:
 
 
 def _job_from_row(row: sqlite3.Row) -> Job:
+    from agent.i18n import normalize_output_lang
+
     state = json.loads(row["state_json"]) if row["state_json"] else None
+    raw_lang = row["output_lang"] if "output_lang" in row.keys() else "en"
     return Job(
         id=row["id"],
         status=row["status"],
@@ -383,6 +427,7 @@ def _job_from_row(row: sqlite3.Row) -> Job:
         task_hint=row["task_hint"] or "",
         device_hint=row["device_hint"] or "",
         object_hint=row["object_hint"] or "",
+        output_lang=normalize_output_lang(raw_lang),
         auto=bool(row["auto"]),
         state=state,
         error=row["error"],
@@ -417,10 +462,14 @@ def create_job(
     task_hint: str = "",
     device_hint: str = "",
     object_hint: str = "",
+    output_lang: str = "en",
     auto: bool = False,
     path: Path | str | None = None,
 ) -> Job:
+    from agent.i18n import normalize_output_lang
+
     ensure_db(path)
+    lang = normalize_output_lang(output_lang)
     job_id = str(uuid.uuid4())
     now = _now()
     with connect(path) as conn:
@@ -428,9 +477,9 @@ def create_job(
             """
             INSERT INTO jobs (
                 id, status, part_numbers_json, project_hint, task_hint,
-                device_hint, object_hint, auto, state_json, error,
+                device_hint, object_hint, output_lang, auto, state_json, error,
                 created_at, updated_at
-            ) VALUES (?, 'queued', ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)
+            ) VALUES (?, 'queued', ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)
             """,
             (
                 job_id,
@@ -439,6 +488,7 @@ def create_job(
                 task_hint,
                 device_hint,
                 object_hint,
+                lang,
                 1 if auto else 0,
                 now,
                 now,
@@ -501,7 +551,7 @@ def update_job(
 
 
 def claim_next_queued_job(*, path: Path | str | None = None) -> Job | None:
-    """Атомарно берёт следующий queued job → running."""
+    """Atomically claim next queued job → running."""
     ensure_db(path)
     with connect(path) as conn:
         row = conn.execute(
@@ -569,7 +619,7 @@ def enqueue_questions(
     context: dict | None = None,
     path: Path | str | None = None,
 ) -> list[Question]:
-    """Создаёт pending questions из payload build_*_question."""
+    """Create pending questions from build_*_question payload."""
     ensure_db(path)
     batch = batch_id or str(uuid.uuid4())
     base_ctx = context or {}
@@ -665,7 +715,7 @@ def answer_question(
         answer_text = text.strip()
         answer_index = None
     else:
-        raise ValueError("нужен --index или --text")
+        raise ValueError("either --index or --text is required")
     now = _now()
     with connect(path) as conn:
         conn.execute(
@@ -719,7 +769,7 @@ def batch_fully_answered(
 
 
 def find_resumable_jobs(*, path: Path | str | None = None) -> list[Job]:
-    """Jobs в waiting_hitl, у которых все pending questions текущего шага отвечены."""
+    """Jobs in waiting_hitl whose pending questions for the current step are all answered."""
     ensure_db(path)
     with connect(path) as conn:
         rows = conn.execute(
@@ -778,7 +828,7 @@ def get_worker_meta(key: str, *, path: Path | str | None = None) -> str | None:
 
 
 def answers_as_hitl_payload(questions: list[Question]) -> dict:
-    """Преобразует answered questions в формат apply_early_answers / apply_solution."""
+    """Convert answered questions to apply_early_answers / apply_solution format."""
     answers: dict[str, object] = {}
     for q in questions:
         if q.status != "answered":

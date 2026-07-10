@@ -5,13 +5,15 @@
 <p>
   <span class="badge {{ job.status }}">{{ job.status }}</span>
   · {% if job.auto %}auto{% else %}hitl{% endif %}
+  · lang={{ job.output_lang }}
   · <span class="muted">{{ job.updated_at | ts }}</span>
 </p>
 
 <div class="card">
-  <h2>Вход</h2>
+  <h2>Input</h2>
   <p><strong>Parts:</strong> {{ job.part_numbers | join(', ') }}</p>
   <p class="muted">
+    lang: {{ job.output_lang }}<br>
     project: {{ job.project_hint or '—' }}<br>
     task: {{ job.task_hint or '—' }}<br>
     device: {{ job.device_hint or '—' }}<br>
@@ -40,7 +42,7 @@
 <div class="card">
   <h2>Questions</h2>
   {% if not questions %}
-  <p class="muted">Нет вопросов по этому job.</p>
+  <p class="muted">No questions for this job.</p>
   {% else %}
   <ul>
     {% for q in questions %}
@@ -55,9 +57,9 @@
 </div>
 
 <div class="card">
-  <h2>Артефакты</h2>
+  <h2>Artifacts</h2>
   {% if not artifacts %}
-  <p class="muted">Пока пусто — воркер ещё работает.</p>
+  <p class="muted">Empty so far — worker still running.</p>
   {% endif %}
   {% for a in artifacts %}
   <details>
@@ -67,5 +69,5 @@
   {% endfor %}
 </div>
 
-<p><a href="/jobs/{{ job.id }}">Обновить</a> · <a href="/">К списку</a></p>
+<p><a href="/jobs/{{ job.id }}">Refresh</a> · <a href="/">Back to list</a></p>
 {% endblock %}

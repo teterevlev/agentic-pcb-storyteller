@@ -5,7 +5,7 @@ from __future__ import annotations
 from agent.models import GraphState
 
 def build_report(state: GraphState) -> dict:
-    """Итоговый отчёт пайплайна + статья."""
+    """Final pipeline report plus article."""
     lines: list[str] = []
 
     c = state["comparison"]
@@ -23,9 +23,9 @@ def build_report(state: GraphState) -> dict:
                 "",
                 f"**{c.contradiction.title}**",
                 "",
-                f"**Основная гипотеза цели:** {h.primary}",
+                f"**Primary intent hypothesis:** {h.primary}",
                 "",
-                "**Дополнительные гипотезы цели:**",
+                "**Secondary intent hypotheses:**",
                 *[f"- {x}" for x in h.secondary],
                 "",
             ]
@@ -38,12 +38,12 @@ def build_report(state: GraphState) -> dict:
             q = oq.selected
             lines.extend(
                 [
-                    f"**Компонент:** {q.target_part}",
-                    f"**Вопрос:** {q.question}",
+                    f"**Component:** {q.target_part}",
+                    f"**Question:** {q.question}",
                     "",
-                    f"**Основная гипотеза:** {q.hypotheses.primary}",
+                    f"**Primary hypothesis:** {q.hypotheses.primary}",
                     "",
-                    "**Дополнительные гипотезы:**",
+                    "**Secondary hypotheses:**",
                     *[f"- {x}" for x in q.hypotheses.secondary],
                     "",
                 ]
@@ -51,7 +51,7 @@ def build_report(state: GraphState) -> dict:
         else:
             lines.extend(
                 [
-                    "Сильного открытого вопроса не найдено (качество ниже порога).",
+                    "No strong open question found (quality below threshold).",
                     "",
                 ]
             )
@@ -62,13 +62,13 @@ def build_report(state: GraphState) -> dict:
             [
                 "# Article brief",
                 "",
-                f"**Проект:** {brief.project_name}",
-                f"**Задача:** {brief.engineering_task}",
-                f"**Устройство:** {brief.device_name}",
-                f"**Назначение:** {brief.device_purpose}",
-                f"**Объект:** {brief.controlled_object}",
+                f"**Project:** {brief.project_name}",
+                f"**Task:** {brief.engineering_task}",
+                f"**Device:** {brief.device_name}",
+                f"**Purpose:** {brief.device_purpose}",
+                f"**Controlled object:** {brief.controlled_object}",
                 "",
-                f"**Архитектура (текст):** {brief.functional_chain}",
+                f"**Architecture (text):** {brief.functional_chain}",
                 "",
             ]
         )
@@ -79,9 +79,9 @@ def build_report(state: GraphState) -> dict:
             [
                 "# Topology problem",
                 "",
-                f"**Основная:** {tp.primary}",
+                f"**Primary:** {tp.primary}",
                 "",
-                "**Дополнительные:**",
+                "**Secondary:**",
                 *[f"- {x}" for x in tp.secondary],
                 "",
             ]
@@ -91,11 +91,11 @@ def build_report(state: GraphState) -> dict:
     if ts is not None:
         lines.extend(
             [
-                "# Topology solutions (для основной проблемы)",
+                "# Topology solutions (for primary problem)",
                 "",
-                f"**Основное решение:** {ts.primary}",
+                f"**Primary solution:** {ts.primary}",
                 "",
-                "**Дополнительные решения:**",
+                "**Secondary solutions:**",
                 *[f"- {x}" for x in ts.secondary],
                 "",
             ]

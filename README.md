@@ -1,68 +1,76 @@
 # agents-pcb-describer-v2
 
-Анализ BOM → бриф → топология → статья. Два процесса: **интерфейс** (одноразовый) и **воркер** (drain очереди), общее состояние в SQLite.
+BOM analysis → brief → topology → article. Two processes: **UI** (one-shot) and **worker** (queue drain), shared state in SQLite.
 
-## Архитектура
+Default language for prompts, UI, and generated free text is **English**. Use `--lang ru` (or the web select) when you need Russian article output.
 
-1. `pcb-ui submit` создаёт job в SQLite и spawn’ит воркер.
-2. Воркер прогоняет этапы, пишет артефакты; в HITL-режиме кладёт вопросы в БД и ставит job в `waiting_hitl`.
-3. `pcb-ui questions` / `answer` — человек отвечает; UI снова spawn’ит воркер.
-4. После ответа на вопрос 4 воркер пишет article/report → `done`.
-5. `pcb-ui results` читает итог.
+## Architecture
 
-По умолчанию `submit` — **auto**: воркер всегда берёт primary, пользователя не спрашивает. HITL включается явно: `--hitl`.
+1. `pcb-ui submit` creates a job in SQLite and spawns the worker.
+2. The worker runs stages and writes artifacts; in HITL mode it stores questions and sets the job to `waiting_hitl`.
+3. `pcb-ui questions` / `answer` — a human answers; the UI spawns the worker again.
+4. After question 4, the worker writes article/report → `done`.
+5. `pcb-ui results` reads the outcome.
 
-## Установка
+By default `submit` is **auto**: the worker always takes primary and does not ask. HITL is opt-in: `--hitl`.
+
+Generation language (profiles, hypotheses, article) is per job: `--lang en|ru`, default **`en`**. Agent instruction prompts are English; `{output_language}` enforces the chosen output language.
+
+## Setup
 
 ```bash
 source .venv/bin/activate
 pip install -e ".[dev]"
-# .env: OPENAI_API_KEY, модели (см. .env.example)
+# .env: OPENAI_API_KEY, models (see .env.example)
 ```
 
-БД по умолчанию: `data/pcb.db` (или `PCB_DB` / `--db`).
+Default DB: `data/pcb.db` (or `PCB_DB` / `--db`).
 
-## Команды
+## Commands
 
 ```bash
-# auto (по умолчанию): primary без вопросов + spawn воркера
+# auto (default): primary, no questions + spawn worker
 pcb-ui submit L297 L298 ISO1450 STM32F303 \
-  --project "система управления узлом поворота колеса робота" \
-  --task "точное позиционирование привода" \
-  --device "модуль управления шаговым приводом" \
-  --object "шаговый привод / узел поворота колеса"
+  --project "robot wheel steering control system" \
+  --task "precise actuator positioning" \
+  --device "stepper drive control module" \
+  --object "stepper drive / wheel steering joint"
 
-# HITL: вопросы пользователю
+# Russian article output
+pcb-ui submit --lang ru L297 L298 ISO1450 STM32F303 \
+  --project "..." --task "..." --device "..." --object "..."
+
+# HITL: ask the user
 pcb-ui submit --hitl L297 L298 ISO1450 STM32F303 \
   --project "..." --task "..." --device "..." --object "..."
 
-# неотвеченные вопросы (с контекстом job / BOM)
+# pending questions (with job / BOM context)
 pcb-ui questions
 
-# ответ: номер варианта (1-based) или свой текст
+# answer: 1-based option index or custom text
 pcb-ui answer <question_id> --index 1
-pcb-ui answer <question_id> --text "своя формулировка"
+pcb-ui answer <question_id> --text "custom wording"
 
-# статус и результаты
+# status and results
 pcb-ui status
 pcb-ui results [job_id]
 pcb-ui results [job_id] --article-only
 
-# воркер вручную (обычно не нужно — UI сам spawn’ит)
+# worker manually (usually not needed — UI spawns it)
 pcb-worker --db data/pcb.db
 ```
 
-## Веб-консоль
+## Web console
 
 ```bash
-# в .env: WEB_PASSWORD=...
+# in .env: WEB_PASSWORD=...
 pcb-web
 # http://127.0.0.1:8080
 ```
 
-Страницы: jobs / история артефактов, новый job (пресеты project/task/device/object), HITL-вопросы, редактор промптов агентов (system/user, без схем).
+Pages: jobs / artifact history, new job (generation language en/ru, project/task/device/object presets), HITL questions, agent prompt editor (system/user text, not schemas).
 
-Точки HITL: вопросы 1–3 (intent, open question, topology problem) после сбора кандидатов; вопрос 4 (solution) — после ответа на 3.
+HITL points: questions 1–3 (intent, open question, topology problem) after candidates; question 4 (solution) after answering 3.
 
 ## LangGraph Studio
 
@@ -70,23 +78,23 @@ pcb-web
 langgraph dev
 ```
 
-Граф в Studio — auto-путь (без SQLite HITL). HITL — через `pcb-ui` / `pcb-worker`.
+Studio graph is the auto path (no SQLite HITL). HITL goes through `pcb-ui` / `pcb-worker`.
 
-## Модули
+## Modules
 
-| Модуль | Роль |
+| Module | Role |
 |--------|------|
-| `agent/models.py` | схемы |
-| `agent/research|compare|probe|topology|article|report` | этапы |
-| `agent/hitl_logic.py` | выбор primary без interrupt |
-| `agent/pipeline.py` | оркестрация для воркера |
+| `agent/models.py` | schemas |
+| `agent/research\|compare\|probe\|topology\|article\|report` | stages |
+| `agent/hitl_logic.py` | primary selection without interrupt |
+| `agent/pipeline.py` | worker orchestration |
 | `agent/db.py` | SQLite |
-| `agent/prompts/` | редактируемые промпты |
-| `agent/worker.py` / `agent/ui.py` | CLI процессы |
-| `agent/web/` | веб-консоль |
-| `agent/graph.py` | wiring для Studio |
+| `agent/prompts/` | editable prompts |
+| `agent/worker.py` / `agent/ui.py` | CLI processes |
+| `agent/web/` | web console |
+| `agent/graph.py` | Studio wiring |
 
-## Тесты
+## Tests
 
 ```bash
 pytest
