@@ -30,6 +30,20 @@ def test_job_lifecycle(tmp_path: Path):
     assert got.status == "done"
 
 
+def test_adjacent_job_ids(tmp_path: Path):
+    path = tmp_path / "adj.db"
+    a = db.create_job(["A"], path=path)
+    b = db.create_job(["B"], path=path)
+    c = db.create_job(["C"], path=path)
+    jobs = db.list_jobs(path=path)
+    assert [j.id for j in jobs] == [c.id, b.id, a.id]
+
+    assert db.get_adjacent_job_ids(c.id, path=path) == (None, b.id)
+    assert db.get_adjacent_job_ids(b.id, path=path) == (c.id, a.id)
+    assert db.get_adjacent_job_ids(a.id, path=path) == (b.id, None)
+    assert db.get_adjacent_job_ids("missing", path=path) == (None, None)
+
+
 def test_job_default_output_lang(tmp_path: Path):
     path = tmp_path / "lang.db"
     job = db.create_job(["A"], path=path)

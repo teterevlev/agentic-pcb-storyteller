@@ -166,6 +166,8 @@ def _ground_hypotheses_for_question(
     question: OpenQuestion,
     target_profile: ComponentProfile,
     all_profiles: list[ComponentProfile],
+    *,
+    job_context: str = "",
 ) -> HypothesisTriple:
     """Generate hypotheses strictly grounded in target type/purpose."""
     others = [p for p in all_profiles if p.part_number != target_profile.part_number]
@@ -199,6 +201,7 @@ def _ground_hypotheses_for_question(
                 "role": "user",
                 "content": render(
                     "probe.hyp_gen.user",
+                    job_context=job_context,
                     question=question.question,
                     missing_slot=question.missing_slot,
                     source_claim=question.source_claim,
@@ -322,6 +325,7 @@ def _ground_hypotheses_for_question(
                 "role": "user",
                 "content": render(
                     "probe.hyp_refill.user",
+                    job_context=job_context,
                     question=question.question,
                     target_brief=target_brief,
                     anchors_line=anchors_line,
@@ -360,6 +364,8 @@ def _ground_hypotheses_for_question(
 
 def probe_open_questions(state: GraphState) -> dict:
     """Find underspecified relational claims and select the best question."""
+    from agent.context import job_context_from_state
+
     comparison = state["comparison"]
     if comparison is None:
         return {
@@ -374,6 +380,7 @@ def probe_open_questions(state: GraphState) -> dict:
     profiles_by_pn = {p.part_number: p for p in profiles}
     touched = _contradiction_touched_parts(comparison)
     untouched = [pn for pn in comparison.components if pn not in touched]
+    job_context = job_context_from_state(state)
 
     synergy_text = _insight_blob(comparison.synergies)
     contradiction_text = _contradiction_blob(comparison.contradiction)
@@ -413,6 +420,7 @@ def probe_open_questions(state: GraphState) -> dict:
                 "role": "user",
                 "content": render(
                     "probe.main.user",
+                    job_context=job_context,
                     components=", ".join(comparison.components),
                     touched=", ".join(sorted(touched)) or "—",
                     untouched=", ".join(untouched) or "—",
@@ -481,7 +489,7 @@ def probe_open_questions(state: GraphState) -> dict:
     if selected is not None:
         target = profiles_by_pn[selected.target_part]
         selected.hypotheses = _ground_hypotheses_for_question(
-            selected, target, profiles
+            selected, target, profiles, job_context=job_context
         )
         probe.notes = (
             (probe.notes or "")

@@ -73,10 +73,12 @@ PROMPT_DEFAULTS: dict[str, dict[str, str]] = {
     "compare.brainstorm.user": {
         "title": "Compare brainstorm — user",
         "body": (
+            "{job_context}\n\n"
             "Components: {part_list}\n\n{profiles_text}\n\n"
             "Generate 3–6 synergy_candidates (dry role chains) and 3–6 "
             "contradiction_candidates. If drawbacks read as obsolescence — include "
-            "legacy_vs_capable. {output_language}"
+            "legacy_vs_capable. Prefer candidates that fit the job context when it is "
+            "non-empty. {output_language}"
         ),
     },
     "compare.select.system": {
@@ -96,7 +98,10 @@ PROMPT_DEFAULTS: dict[str, dict[str, str]] = {
             "- fast prototype on ready-made L297 instead of custom stepper logic;\n"
             "- offload the MCU: stepper handed to an external controller;\n"
             "- inventory / cost / certification constraints;\n"
-            "- board evolution: new MCU on top of old power stage.\n\n"
+            "- board evolution: new MCU on top of old power stage.\n"
+            "When job context (project/task/device/object) is provided, prefer intent "
+            "hypotheses that fit that product — still about why the BOM was assembled "
+            "this odd way, not a marketing rewrite of the task.\n\n"
             "FORBIDDEN as intent_hypotheses — conflict consequences:\n"
             "- «will limit flexibility»\n"
             "- «underuses MCU potential»\n"
@@ -118,12 +123,14 @@ PROMPT_DEFAULTS: dict[str, dict[str, str]] = {
     "compare.select.user": {
         "title": "Compare select — user",
         "body": (
+            "{job_context}\n\n"
             "Components: {part_list}\n\n"
             "Synergy candidates (strongest first):\n{synergy_candidates}\n\n"
             "Contradiction candidates (strongest first):\n{contradiction_candidates}\n\n"
             "Return synergies (primary+2 secondary) and contradiction "
             "(title + intent_hypotheses.primary + 2 secondary). Synergy — dry. "
-            "Contradiction hypotheses — why they were combined, not consequences."
+            "Contradiction hypotheses — why they were combined, not consequences. "
+            "Ground intent in the job context when it is non-empty."
         ),
     },
     "probe.main.system": {
@@ -147,12 +154,15 @@ PROMPT_DEFAULTS: dict[str, dict[str, str]] = {
             "Hypotheses at this step may be drafts; final hypotheses will be rebuilt with "
             "grounding in the TARGET profile. Already now, do not propose a primary that "
             "contradicts TARGET type/purpose from Profiles.\n"
+            "When job context is provided, prefer domain/boundary questions that matter "
+            "for that product (still profile-grounded).\n"
             "{output_language}"
         ),
     },
     "probe.main.user": {
         "title": "Probe main — user",
         "body": (
+            "{job_context}\n\n"
             "Components: {components}\n"
             "Touched by contradictions: {touched}\n"
             "Untouched by contradictions (fallback priority): {untouched}\n"
@@ -184,7 +194,9 @@ PROMPT_DEFAULTS: dict[str, dict[str, str]] = {
             "5) BOM adjacency alone is NOT grounds for primary.\n"
             "6) An MCU may be one end; the other end must still match TARGET purpose.\n"
             "7) FORBIDDEN to add interfaces/protocols absent from TARGET profile "
-            "(if purpose is only RS-485 — do not write CAN/USB/Ethernet).\n\n"
+            "(if purpose is only RS-485 — do not write CAN/USB/Ethernet).\n"
+            "8) If job context names the product/device/object, prefer domain ends that "
+            "fit that context — still without inventing interfaces absent from TARGET.\n\n"
             "Generate 4–6 items, including deliberately bad ones with "
             "compatible_with_profile=false when BOM adjacency tempts them. "
             "{output_language}"
@@ -193,6 +205,7 @@ PROMPT_DEFAULTS: dict[str, dict[str, str]] = {
     "probe.hyp_gen.user": {
         "title": "Probe hyp gen — user",
         "body": (
+            "{job_context}\n\n"
             "Question: {question}\n"
             "Slot: {missing_slot}\n"
             "Source claim: {source_claim}\n\n"
@@ -242,13 +255,15 @@ PROMPT_DEFAULTS: dict[str, dict[str, str]] = {
             "(do not invent CAN, USB, Ethernet, etc. if the profile only has RS-485). "
             "Do not repeat rejected hypotheses. Do not link TARGET to a neighbor whose "
             "purpose is a different interface/role class than TARGET. Primary — the one "
-            "most consistent with the TARGET profile.\n"
+            "most consistent with the TARGET profile. Prefer domain ends that fit the "
+            "job context when it is non-empty.\n"
             "{output_language}"
         ),
     },
     "probe.hyp_refill.user": {
         "title": "Probe hyp refill — user",
         "body": (
+            "{job_context}\n\n"
             "Question: {question}\n\n"
             "TARGET:\n{target_brief}\n\n"
             "{anchors_line}\n{allowed_line}\n\n"
@@ -273,12 +288,15 @@ PROMPT_DEFAULTS: dict[str, dict[str, str]] = {
             "Prefer the language of functional blocks and topology (zones, traces, "
             "placement, heat, domain isolation), not a retelling of «which chip does "
             "what».\n"
+            "If job context is provided, phrase problems in terms of that device/"
+            "controlled object when it helps — still topology, not product marketing.\n"
             "Do not invent parts outside the list. {output_language}"
         ),
     },
     "topology.problems.user": {
         "title": "Topology problems — user",
         "body": (
+            "{job_context}\n\n"
             "Components: {components}\n\n"
             "## Synergy (primary)\n{synergy_title}\n{synergy_explanation}\n\n"
             "## Open question primary hypothesis\n{open_primary}\n\n"
@@ -325,12 +343,15 @@ PROMPT_DEFAULTS: dict[str, dict[str, str]] = {
             "- secondary — two alternative approaches, not add-ons to primary;\n"
             "- do not restate the problem;\n"
             "- solve only the primary problem.\n"
+            "If job context is provided, keep solutions relevant to that device/"
+            "controlled object.\n"
             "{output_language} Be concrete."
         ),
     },
     "topology.solutions.user": {
         "title": "Topology solutions — user",
         "body": (
+            "{job_context}\n\n"
             "Components:\n{brief_lines}\n\n"
             "Synergy: {synergy_explanation}\n"
             "Open question hypothesis: {open_line}\n\n"
@@ -429,4 +450,4 @@ PROMPT_DEFAULTS: dict[str, dict[str, str]] = {
 PROMPT_KEYS: list[str] = list(PROMPT_DEFAULTS.keys())
 
 # Bump when shipping a new default catalog (triggers one-time DB reseed).
-PROMPT_DEFAULTS_VERSION = "en-v1"
+PROMPT_DEFAULTS_VERSION = "en-v2-job-context"

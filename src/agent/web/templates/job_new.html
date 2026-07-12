@@ -11,6 +11,44 @@
 {% endif %}
 
 <div class="card">
+  <h2>Bulk import (CSV)</h2>
+  <p class="muted">
+    One job per row. Part numbers are space-separated inside the cell.
+    HITL: <code>1</code>/<code>true</code>/<code>yes</code> = on;
+    <code>0</code>/<code>false</code>/<code>no</code>/empty = auto.
+  </p>
+  <form method="post" action="/jobs/new/csv">
+    <div class="row">
+      <div>
+        <label for="csv_delimiter">Delimiter</label>
+        <select name="delimiter" id="csv_delimiter">
+          <option value="comma" {% if csv_delimiter != 'semicolon' and csv_delimiter != 'tab' %}selected{% endif %}>Comma (,)</option>
+          <option value="semicolon" {% if csv_delimiter == 'semicolon' %}selected{% endif %}>Semicolon (;)</option>
+          <option value="tab" {% if csv_delimiter == 'tab' %}selected{% endif %}>Tab</option>
+        </select>
+      </div>
+      <div>
+        <label for="csv_output_lang">Generation language</label>
+        <select name="output_lang" id="csv_output_lang">
+          <option value="en" {% if output_lang != 'ru' %}selected{% endif %}>English (default)</option>
+          <option value="ru" {% if output_lang == 'ru' %}selected{% endif %}>Russian</option>
+        </select>
+      </div>
+    </div>
+    <div class="actions" style="margin-top:0.5rem">
+      <button type="button" class="btn secondary" data-copy="csv-header">Copy header</button>
+    </div>
+    <label for="csv_text">Paste CSV</label>
+    <textarea name="csv_text" id="csv_text" spellcheck="false"
+              placeholder="Part numbers (space separated),HITL,Project,task,device,controlled object">{{ csv_text or '' }}</textarea>
+    <div class="actions">
+      <button class="btn" type="submit">Create jobs from CSV</button>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Single job</h2>
   <form method="post" action="/jobs/new">
     <label>Part numbers (space or comma separated)</label>
     <input type="text" name="part_numbers" placeholder="L297 L298 ISO1450 STM32F303" required>
@@ -56,43 +94,6 @@
     </div>
     <div class="actions">
       <button class="btn" type="submit">Create and start worker</button>
-    </div>
-  </form>
-</div>
-
-<div class="card">
-  <h2>Bulk import (CSV)</h2>
-  <p class="muted">
-    One job per row. Part numbers are space-separated inside the cell.
-    HITL: <code>1</code>/<code>true</code>/<code>yes</code> = on;
-    <code>0</code>/<code>false</code>/<code>no</code>/empty = auto.
-  </p>
-  <form method="post" action="/jobs/new/csv">
-    <div class="row">
-      <div>
-        <label for="csv_delimiter">Delimiter</label>
-        <select name="delimiter" id="csv_delimiter">
-          <option value="comma" {% if csv_delimiter != 'semicolon' and csv_delimiter != 'tab' %}selected{% endif %}>Comma (,)</option>
-          <option value="semicolon" {% if csv_delimiter == 'semicolon' %}selected{% endif %}>Semicolon (;)</option>
-          <option value="tab" {% if csv_delimiter == 'tab' %}selected{% endif %}>Tab</option>
-        </select>
-      </div>
-      <div>
-        <label for="csv_output_lang">Generation language</label>
-        <select name="output_lang" id="csv_output_lang">
-          <option value="en" {% if output_lang != 'ru' %}selected{% endif %}>English (default)</option>
-          <option value="ru" {% if output_lang == 'ru' %}selected{% endif %}>Russian</option>
-        </select>
-      </div>
-    </div>
-    <div class="actions" style="margin-top:0.5rem">
-      <button type="button" class="btn secondary" data-copy="csv-header">Copy header</button>
-    </div>
-    <label for="csv_text">Paste CSV</label>
-    <textarea name="csv_text" id="csv_text" spellcheck="false"
-              placeholder="Part numbers (space separated),HITL,Project,task,device,controlled object">{{ csv_text or '' }}</textarea>
-    <div class="actions">
-      <button class="btn" type="submit">Create jobs from CSV</button>
     </div>
   </form>
 </div>

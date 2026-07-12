@@ -25,6 +25,8 @@ def route_after_hitl_batch(state: GraphState) -> str:
 
 def identify_topology_problems(state: GraphState) -> dict:
     """Main PCB topology problem: primary plus 2 secondary."""
+    from agent.context import job_context_from_state
+
     comparison = state.get("comparison")
     oq = state.get("open_questions")
     brief = state.get("article_brief")
@@ -32,6 +34,7 @@ def identify_topology_problems(state: GraphState) -> dict:
         return {"topology_problems": None}
 
     profiles = _ordered_profiles(state)
+    job_context = job_context_from_state(state)
     layout_hints = []
     for p in profiles:
         layout_hints.append(
@@ -77,6 +80,7 @@ def identify_topology_problems(state: GraphState) -> dict:
                 "role": "user",
                 "content": render(
                     "topology.problems.user",
+                    job_context=job_context,
                     components=", ".join(comparison.components),
                     synergy_title=synergy.title,
                     synergy_explanation=synergy.explanation,
@@ -158,12 +162,15 @@ def route_after_topology_critique(state: GraphState) -> str:
 
 def propose_topology_solutions(state: GraphState) -> dict:
     """Three solutions for the main topology problem."""
+    from agent.context import job_context_from_state
+
     problems = state.get("topology_problems")
     comparison = state.get("comparison")
     if problems is None or comparison is None:
         return {"topology_solutions": None}
 
     profiles = _ordered_profiles(state)
+    job_context = job_context_from_state(state)
     brief_lines = "\n".join(
         f"- {p.part_number}: {p.official_function.type} — {p.official_function.purpose}"
         for p in profiles
@@ -184,6 +191,7 @@ def propose_topology_solutions(state: GraphState) -> dict:
                 "role": "user",
                 "content": render(
                     "topology.solutions.user",
+                    job_context=job_context,
                     brief_lines=brief_lines,
                     synergy_explanation=comparison.synergies.primary.explanation,
                     open_line=open_line,

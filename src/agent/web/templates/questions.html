@@ -3,42 +3,92 @@
 {% block content %}
 <h1>Pending questions</h1>
 {% if not items %}
-<div class="card"><p class="muted">Queue is empty.</p></div>
+<div class="card" id="questions-empty"><p class="muted">Queue is empty.</p></div>
 {% endif %}
 
+<div id="questions-list">
 {% for item in items %}
-{% set q = item.q %}
 {% set job = item.job %}
-<div class="card">
-  <p class="muted">
-    job <a href="/jobs/{{ q.job_id }}">{{ q.job_id[:8] }}…</a>
-    · {{ job.part_numbers | join(', ') if job else '?' }}
-    {% if job and job.project_hint %} · {{ job.project_hint }}{% endif %}
-  </p>
-  <h2>{{ q.title or q.step }}</h2>
-  {% if q.prompt %}<p>{{ q.prompt }}</p>{% endif %}
-  {% if q.context.get('contradiction_title') %}
-  <p class="muted">contradiction: {{ q.context.contradiction_title }}</p>
-  {% endif %}
-  {% if q.context.get('problem') %}
-  <p class="muted">problem: {{ q.context.problem }}</p>
+{% set source = item.source or {} %}
+<div class="card question-card" data-question-id="{{ item.id }}" data-job-id="{{ item.job_id }}">
+  <div class="q-head">
+    <div class="q-head-main">
+      <span class="badge step">{{ item.step }}</span>
+      <a class="q-job-link" href="/jobs/{{ item.job_id }}">job {{ item.job_id[:8] }}…</a>
+    </div>
+  </div>
+
+  <section class="q-context" aria-label="Job context">
+    <div class="q-field">
+      <span class="q-field-label">Project</span>
+      <span class="q-field-value">{{ job.project_hint or '—' }}</span>
+    </div>
+    <div class="q-field">
+      <span class="q-field-label">Task</span>
+      <span class="q-field-value">{{ job.task_hint or '—' }}</span>
+    </div>
+    <div class="q-field">
+      <span class="q-field-label">Device</span>
+      <span class="q-field-value">{{ job.device_hint or '—' }}</span>
+    </div>
+    <div class="q-field">
+      <span class="q-field-label">Controlled object</span>
+      <span class="q-field-value">{{ job.object_hint or '—' }}</span>
+    </div>
+    <div class="q-field q-field-wide">
+      <span class="q-field-label">Part numbers</span>
+      <span class="q-field-value q-parts">
+        {% for pn in job.part_numbers %}
+        <code class="part-chip">{{ pn }}</code>
+        {% else %}
+        —
+        {% endfor %}
+      </span>
+    </div>
+  </section>
+
+  {% if source %}
+  <section class="source-box" aria-label="Source for this question">
+    <div class="source-label">Source for this question</div>
+    <div class="source-list">
+      {% for key, val in source.items() %}
+      {% if val %}
+      <div class="source-item">
+        <div class="source-key">{{ key | replace('_', ' ') }}</div>
+        <div class="source-val">{{ val }}</div>
+      </div>
+      {% endif %}
+      {% endfor %}
+    </div>
+  </section>
   {% endif %}
 
-  <form method="post" action="/questions/{{ q.id }}/answer">
-    {% for opt in q.options %}
-    <div class="q-opt">
-      <label>
-        <input type="radio" name="index" value="{{ loop.index }}" {% if loop.first %}checked{% endif %}>
-        [{{ loop.index }}] {{ opt }}
-      </label>
-    </div>
+  <div class="q-ask">
+    <h2 class="q-title">{{ item.title or item.step }}</h2>
+    {% if item.prompt %}<p class="q-prompt">{{ item.prompt }}</p>{% endif %}
+  </div>
+
+  <form method="post" action="/questions/{{ item.id }}/answer" class="q-answer-form">
+    <div class="q-options">
+    {% for opt in item.options %}
+    <label class="q-opt">
+      <input type="radio" name="index" value="{{ loop.index }}" {% if loop.first %}checked{% endif %}>
+      <span class="q-opt-num">{{ loop.index }}</span>
+      <span class="q-opt-text">{{ opt }}</span>
+    </label>
     {% endfor %}
+    </div>
     <label>Or custom text</label>
     <input type="text" name="text" placeholder="custom answer (overrides index if filled)">
     <div class="actions">
       <button class="btn" type="submit">Answer</button>
+      <button type="button" class="btn secondary" data-q-action="regenerate">Regenerate</button>
+      <button type="button" class="btn secondary" data-q-action="restart">Restart job</button>
+      <button type="button" class="btn danger" data-q-action="cancel">Cancel job</button>
     </div>
+    <p class="muted q-action-status" hidden></p>
   </form>
 </div>
 {% endfor %}
+</div>
 {% endblock %}

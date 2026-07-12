@@ -116,7 +116,12 @@ def build_early_questions(state: GraphState) -> list[dict]:
                 ),
                 primary=h.primary,
                 secondary=h.secondary,
-                extra={"contradiction_title": comparison.contradiction.title},
+                extra={
+                    "source": {
+                        "contradiction": comparison.contradiction.title,
+                        "synergy": comparison.synergies.primary.explanation,
+                    }
+                },
             )
         )
 
@@ -135,14 +140,24 @@ def build_early_questions(state: GraphState) -> list[dict]:
                 primary=q.hypotheses.primary,
                 secondary=q.hypotheses.secondary,
                 extra={
-                    "target_part": q.target_part,
-                    "question": q.question,
+                    "source": {
+                        "target_part": q.target_part,
+                        "open_question": q.question,
+                        "missing_slot": q.missing_slot,
+                        "source_claim": q.source_claim,
+                    }
                 },
             )
         )
 
     problems = state.get("topology_problems")
     if problems is not None:
+        synergy_text = ""
+        open_hyp = ""
+        if comparison is not None:
+            synergy_text = comparison.synergies.primary.explanation
+        if probe is not None and probe.selected is not None:
+            open_hyp = probe.selected.hypotheses.primary
         questions.append(
             _choice_question(
                 kind="topology_problem",
@@ -153,6 +168,12 @@ def build_early_questions(state: GraphState) -> list[dict]:
                 ),
                 primary=problems.primary,
                 secondary=problems.secondary,
+                extra={
+                    "source": {
+                        "synergy": synergy_text,
+                        "open_question_hypothesis": open_hyp,
+                    }
+                },
             )
         )
     return questions
@@ -174,7 +195,11 @@ def build_solution_question(state: GraphState) -> dict | None:
         ),
         primary=solutions.primary,
         secondary=solutions.secondary,
-        extra={"problem": problem},
+        extra={
+            "source": {
+                "topology_problem": problem,
+            }
+        },
     )
 
 

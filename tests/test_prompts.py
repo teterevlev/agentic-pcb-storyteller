@@ -20,6 +20,41 @@ def test_defaults_have_expected_keys():
     assert "{writing_style}" in PROMPT_DEFAULTS["article.brief.system"]["body"]
 
 
+def test_job_context_in_compare_probe_topology():
+    for key in (
+        "compare.brainstorm.user",
+        "compare.select.user",
+        "probe.main.user",
+        "probe.hyp_gen.user",
+        "probe.hyp_refill.user",
+        "topology.problems.user",
+        "topology.solutions.user",
+    ):
+        assert "{job_context}" in PROMPT_DEFAULTS[key]["body"], key
+
+
+def test_render_job_context(tmp_path: Path):
+    from agent.context import format_job_context
+
+    db.ensure_db(tmp_path / "t.db")
+    ctx = format_job_context(
+        project_hint="P",
+        task_hint="T",
+        device_hint="D",
+        object_hint="O",
+    )
+    text = render(
+        "compare.brainstorm.user",
+        path=tmp_path / "t.db",
+        job_context=ctx,
+        part_list="A, B",
+        profiles_text="profiles",
+        output_lang="en",
+    )
+    assert "project: P" in text
+    assert "{job_context}" not in text
+
+
 def test_defaults_are_english():
     body = PROMPT_DEFAULTS["research.system"]["body"]
     assert "You are a senior electronics engineer" in body

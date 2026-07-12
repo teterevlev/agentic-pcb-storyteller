@@ -102,12 +102,8 @@ def _process_new_job(job: db.Job, db_path: Path) -> None:
 
     questions = early_questions_for_state(state)
     batch_id = str(uuid.uuid4())
-    ctx = _job_context(job)
-    if state.get("comparison"):
-        ctx["contradiction_title"] = state["comparison"].contradiction.title
-        ctx["synergy"] = state["comparison"].synergies.primary.explanation
     db.enqueue_questions(
-        job.id, questions, batch_id=batch_id, context=ctx, path=db_path
+        job.id, questions, batch_id=batch_id, context=_job_context(job), path=db_path
     )
     db.update_job(
         job.id,
@@ -200,14 +196,8 @@ def _resume_job(job: db.Job, db_path: Path) -> None:
             )
             return
         batch_id = str(uuid.uuid4())
-        ctx = _job_context(job)
-        ctx["problem"] = (
-            state["topology_problems"].primary
-            if state.get("topology_problems")
-            else ""
-        )
         db.enqueue_questions(
-            job.id, [sq], batch_id=batch_id, context=ctx, path=db_path
+            job.id, [sq], batch_id=batch_id, context=_job_context(job), path=db_path
         )
         db.update_job(
             job.id,

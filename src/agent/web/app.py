@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
@@ -22,6 +22,7 @@ from agent.prompts.defaults import PROMPT_DEFAULTS
 from agent.ui import spawn_worker
 from agent.web import auth
 from agent.web.csv_jobs import delimiter_char, parse_jobs_csv
+from agent.web.question_actions import _question_payload, regenerate_question
 
 load_dotenv()
 
@@ -270,8 +271,10 @@ def job_detail(request: Request, job_id: str):
     job = db.get_job(job_id, path=_db())
     if job is None:
         return HTMLResponse("Job not found", status_code=404)
+    prev_job_id, next_job_id = db.get_adjacent_job_ids(job_id, path=_db())
     artifacts = db.list_artifacts(job_id, path=_db())
     questions = db.questions_for_job(job_id, path=_db())
+    hitl_items = [_question_payload(q, job) for q in questions]
     # pretty payloads
     art_view = []
     for a in artifacts:
@@ -289,8 +292,11 @@ def job_detail(request: Request, job_id: str):
     return templates.TemplateResponse(request, "job_detail.html", _ctx(
             request,
             job=job,
+            prev_job_id=prev_job_id,
+            next_job_id=next_job_id,
             artifacts=art_view,
             questions=questions,
+            hitl_items=hitl_items,
             report=report if isinstance(report, str) else (report or ""),
             article_text=article_text,
         ),
@@ -308,8 +314,11 @@ def questions_page(request: Request):
     enriched = []
     for q in pending:
         job = db.get_job(q.job_id, path=_db())
-        enriched.append({"q": q, "job": job})
-    return templates.TemplateResponse(request, "questions.html", _ctx(request, items=enriched),
+        if job is None:
+            continue
+        enriched.append(_question_payload(q, job))
+    return templates.TemplateResponse(
+        request, "questions.html", _ctx(request, items=enriched)
     )
 
 
@@ -332,6 +341,61 @@ async def question_answer(
         return RedirectResponse("/questions", status_code=303)
     spawn_worker(_db())
     return RedirectResponse("/questions", status_code=303)
+
+
+@app.post("/api/questions/{question_id}/cancel")
+async def api_question_cancel(request: Request, question_id: str):
+    if not auth.is_authenticated(request):
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    q = db.get_question(question_id, path=_db())
+    if q is None:
+        return JSONResponse({"error": "question not found"}, status_code=404)
+    deleted = db.cancel_job(q.job_id, path=_db())
+    return JSONResponse(
+        {"ok": True, "action": "cancel", "job_id": q.job_id, "deleted_ids": deleted}
+    )
+
+
+@app.post("/api/questions/{question_id}/restart")
+async def api_question_restart(request: Request, question_id: str):
+    if not auth.is_authenticated(request):
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    q = db.get_question(question_id, path=_db())
+    if q is None:
+        return JSONResponse({"error": "question not found"}, status_code=404)
+    deleted = db.restart_job(q.job_id, path=_db())
+    spawn_worker(_db())
+    return JSONResponse(
+        {"ok": True, "action": "restart", "job_id": q.job_id, "deleted_ids": deleted}
+    )
+
+
+@app.post("/api/questions/{question_id}/regenerate")
+async def api_question_regenerate(request: Request, question_id: str):
+    if not auth.is_authenticated(request):
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    try:
+        payload = regenerate_question(question_id, path=_db())
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    except Exception as exc:
+        return JSONResponse({"error": f"regenerate failed: {exc}"}, status_code=500)
+    return JSONResponse({"ok": True, "action": "regenerate", "question": payload})
+
+
+# --- custom answers archive ---
+
+
+@app.get("/answers", response_class=HTMLResponse)
+def answers_page(request: Request):
+    if not auth.is_authenticated(request):
+        return RedirectResponse("/login", status_code=303)
+    db.ensure_db(_db())
+    db.backfill_custom_answers(_db())
+    items = db.list_custom_answers(path=_db(), limit=300)
+    return templates.TemplateResponse(
+        request, "answers.html", _ctx(request, items=items)
+    )
 
 
 # --- prompts ---

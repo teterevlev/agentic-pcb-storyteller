@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Answers — PCB Console{% endblock %}
+{% block content %}
+<h1>Custom HITL answers</h1>
+<p class="muted">
+  Durable archive of answers typed by a human (not chosen from suggested options).
+  Survives job restart / cancel.
+</p>
+
+{% if not items %}
+<div class="card"><p class="muted">No custom answers yet.</p></div>
+{% else %}
+<p class="muted">{{ items | length }} entr{{ 'y' if items|length == 1 else 'ies' }}</p>
+{% for item in items %}
+<article class="card hitl-qa is-answered answer-archive-card">
+  <header class="hitl-qa-head">
+    <span class="badge step">{{ item.step }}</span>
+    <span class="badge answered">custom</span>
+    <a class="q-job-link" href="/jobs/{{ item.job_id }}">job {{ item.job_id[:8] }}…</a>
+    <span class="muted hitl-qa-time">{{ item.answered_at | ts }}</span>
+  </header>
+
+  <section class="q-context job-input-grid" aria-label="Job context">
+    <div class="q-field">
+      <span class="q-field-label">Project</span>
+      <span class="q-field-value">{{ item.project_hint or '—' }}</span>
+    </div>
+    <div class="q-field">
+      <span class="q-field-label">Task</span>
+      <span class="q-field-value">{{ item.task_hint or '—' }}</span>
+    </div>
+    <div class="q-field">
+      <span class="q-field-label">Device</span>
+      <span class="q-field-value">{{ item.device_hint or '—' }}</span>
+    </div>
+    <div class="q-field">
+      <span class="q-field-label">Controlled object</span>
+      <span class="q-field-value">{{ item.object_hint or '—' }}</span>
+    </div>
+    <div class="q-field q-field-wide">
+      <span class="q-field-label">Part numbers</span>
+      <span class="q-field-value q-parts">
+        {% for pn in item.part_numbers %}
+        <code class="part-chip">{{ pn }}</code>
+        {% else %}
+        —
+        {% endfor %}
+      </span>
+    </div>
+  </section>
+
+  <h3 class="hitl-qa-title">{{ item.title or item.step }}</h3>
+  {% if item.prompt %}<p class="hitl-qa-prompt">{{ item.prompt }}</p>{% endif %}
+
+  {% if item.source %}
+  <section class="source-box hitl-source" aria-label="Source for this question">
+    <div class="source-label">Source for this question</div>
+    <div class="source-list">
+      {% for key, val in item.source.items() %}
+      {% if val %}
+      <div class="source-item">
+        <div class="source-key">{{ key | replace('_', ' ') }}</div>
+        <div class="source-val">{{ val }}</div>
+      </div>
+      {% endif %}
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% if item.options %}
+  <div class="hitl-options">
+    <div class="q-field-label">Options offered (not chosen)</div>
+    {% for opt in item.options %}
+    <div class="hitl-opt">
+      <span class="q-opt-num">{{ loop.index }}</span>
+      <span class="q-opt-text">{{ opt }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="hitl-answer">
+    <div class="q-field-label">User answer</div>
+    <div class="hitl-answer-body">
+      <span class="badge">custom</span>
+      <span class="hitl-answer-text">{{ item.answer_text }}</span>
+    </div>
+  </div>
+</article>
+{% endfor %}
+{% endif %}
+{% endblock %}

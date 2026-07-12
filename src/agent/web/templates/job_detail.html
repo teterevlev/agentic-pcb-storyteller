@@ -1,7 +1,21 @@
 {% extends "base.html" %}
 {% block title %}Job {{ job.id[:8] }} — PCB Console{% endblock %}
 {% block content %}
-<h1>Job {{ job.id[:8] }}…</h1>
+<div class="job-title-row">
+  <h1>Job {{ job.id[:8] }}…</h1>
+  <nav class="job-flip" aria-label="Adjacent jobs">
+    {% if prev_job_id %}
+    <a class="job-flip-btn" href="/jobs/{{ prev_job_id }}" title="Newer job">←</a>
+    {% else %}
+    <span class="job-flip-btn disabled" aria-disabled="true">←</span>
+    {% endif %}
+    {% if next_job_id %}
+    <a class="job-flip-btn" href="/jobs/{{ next_job_id }}" title="Older job">→</a>
+    {% else %}
+    <span class="job-flip-btn disabled" aria-disabled="true">→</span>
+    {% endif %}
+  </nav>
+</div>
 <p>
   <span class="badge {{ job.status }}">{{ job.status }}</span>
   · {% if job.auto %}auto{% else %}hitl{% endif %}
@@ -11,14 +25,34 @@
 
 <div class="card">
   <h2>Input</h2>
-  <p><strong>Parts:</strong> {{ job.part_numbers | join(', ') }}</p>
-  <p class="muted">
-    lang: {{ job.output_lang }}<br>
-    project: {{ job.project_hint or '—' }}<br>
-    task: {{ job.task_hint or '—' }}<br>
-    device: {{ job.device_hint or '—' }}<br>
-    object: {{ job.object_hint or '—' }}
-  </p>
+  <section class="q-context job-input-grid" aria-label="Job input">
+    <div class="q-field">
+      <span class="q-field-label">Project</span>
+      <span class="q-field-value">{{ job.project_hint or '—' }}</span>
+    </div>
+    <div class="q-field">
+      <span class="q-field-label">Task</span>
+      <span class="q-field-value">{{ job.task_hint or '—' }}</span>
+    </div>
+    <div class="q-field">
+      <span class="q-field-label">Device</span>
+      <span class="q-field-value">{{ job.device_hint or '—' }}</span>
+    </div>
+    <div class="q-field">
+      <span class="q-field-label">Controlled object</span>
+      <span class="q-field-value">{{ job.object_hint or '—' }}</span>
+    </div>
+    <div class="q-field q-field-wide">
+      <span class="q-field-label">Part numbers</span>
+      <span class="q-field-value q-parts">
+        {% for pn in job.part_numbers %}
+        <code class="part-chip">{{ pn }}</code>
+        {% else %}
+        —
+        {% endfor %}
+      </span>
+    </div>
+  </section>
   {% if job.error %}
   <h3 class="error">Error</h3>
   <pre class="pre">{{ job.error }}</pre>
@@ -45,20 +79,84 @@
 </div>
 {% endif %}
 
-<div class="card">
-  <h2>Questions</h2>
-  {% if not questions %}
-  <p class="muted">No questions for this job.</p>
+<div class="card hitl-section">
+  <h2>HITL — questions &amp; answers</h2>
+  {% if job.auto and not hitl_items %}
+  <p class="muted">Auto mode: no human choices were requested.</p>
+  {% elif not hitl_items %}
+  <p class="muted">No HITL questions for this job yet.</p>
   {% else %}
-  <ul>
-    {% for q in questions %}
-    <li>
-      <span class="badge {{ q.status }}">{{ q.status }}</span>
-      {{ q.step }} — {{ q.title }}
-      {% if q.answer_text %}<br><span class="muted">→ {{ q.answer_text }}</span>{% endif %}
-    </li>
-    {% endfor %}
-  </ul>
+  <p class="muted hitl-intro">
+    {{ hitl_items | length }} question{{ 's' if hitl_items|length != 1 else '' }}
+    · answered {{ hitl_items | selectattr('status', 'equalto', 'answered') | list | length }}
+    · pending {{ hitl_items | selectattr('status', 'equalto', 'pending') | list | length }}
+  </p>
+  {% for item in hitl_items %}
+  {% set source = item.source or {} %}
+  <article class="hitl-qa {% if item.status == 'answered' %}is-answered{% elif item.status == 'pending' %}is-pending{% endif %}">
+    <header class="hitl-qa-head">
+      <span class="badge step">{{ item.step }}</span>
+      <span class="badge {{ item.status }}">{{ item.status }}</span>
+      <span class="muted hitl-qa-time">
+        asked {{ item.created_at | ts }}
+        {% if item.answered_at %} · answered {{ item.answered_at | ts }}{% endif %}
+      </span>
+    </header>
+
+    <h3 class="hitl-qa-title">{{ item.title or item.step }}</h3>
+    {% if item.prompt %}<p class="hitl-qa-prompt">{{ item.prompt }}</p>{% endif %}
+
+    {% if source %}
+    <section class="source-box hitl-source" aria-label="Source for this question">
+      <div class="source-label">Source for this question</div>
+      <div class="source-list">
+        {% for key, val in source.items() %}
+        {% if val %}
+        <div class="source-item">
+          <div class="source-key">{{ key | replace('_', ' ') }}</div>
+          <div class="source-val">{{ val }}</div>
+        </div>
+        {% endif %}
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+
+    {% if item.options %}
+    <div class="hitl-options" aria-label="Options">
+      <div class="q-field-label">Options</div>
+      {% for opt in item.options %}
+      {% set chosen = item.status == 'answered' and item.answer_mode == 'index' and item.answer_index is not none and item.answer_index == loop.index0 %}
+      {% set chosen_custom = item.status == 'answered' and item.answer_mode == 'custom' and item.answer_text == opt %}
+      <div class="hitl-opt {% if chosen or chosen_custom %}is-chosen{% endif %}">
+        <span class="q-opt-num">{{ loop.index }}</span>
+        <span class="q-opt-text">{{ opt }}</span>
+        {% if chosen or chosen_custom %}<span class="hitl-chosen-tag">chosen</span>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if item.status == 'answered' %}
+    <div class="hitl-answer">
+      <div class="q-field-label">Answer</div>
+      <div class="hitl-answer-body">
+        {% if item.answer_mode == 'custom' %}
+        <span class="badge">custom</span>
+        {% else %}
+        <span class="badge">option {% if item.answer_index is not none %}{{ item.answer_index + 1 }}{% endif %}</span>
+        {% endif %}
+        <span class="hitl-answer-text">{{ item.answer_text or '—' }}</span>
+      </div>
+    </div>
+    {% elif item.status == 'pending' %}
+    <p class="hitl-pending-note">
+      Waiting for answer —
+      <a href="/questions">open Questions</a>
+    </p>
+    {% endif %}
+  </article>
+  {% endfor %}
   {% endif %}
 </div>
 

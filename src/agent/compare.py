@@ -57,6 +57,7 @@ def _contradiction_touched_parts(comparison: ComparisonResult) -> set[str]:
 
 
 def compare_profiles(state: GraphState) -> dict:
+    from agent.context import job_context_from_state
     from agent.prompts import render
 
     profiles = _ordered_profiles(state)
@@ -65,6 +66,7 @@ def compare_profiles(state: GraphState) -> dict:
 
     profiles_text = "\n\n".join(_format_profile(p) for p in profiles)
     part_list = ", ".join(p.part_number for p in profiles)
+    job_context = job_context_from_state(state)
 
     brainstormer = compare_model.with_structured_output(ComparisonCandidates)
     candidates = brainstormer.invoke(
@@ -77,6 +79,7 @@ def compare_profiles(state: GraphState) -> dict:
                 "role": "user",
                 "content": render(
                     "compare.brainstorm.user",
+                    job_context=job_context,
                     part_list=part_list,
                     profiles_text=profiles_text,
                 ),
@@ -120,6 +123,7 @@ def compare_profiles(state: GraphState) -> dict:
                 "role": "user",
                 "content": render(
                     "compare.select.user",
+                    job_context=job_context,
                     part_list=part_list,
                     synergy_candidates=_format_candidates(synergy_sorted),
                     contradiction_candidates=_format_candidates(contradiction_sorted),

@@ -86,9 +86,28 @@ CREATE TABLE IF NOT EXISTS app_settings (
     value TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS hitl_custom_answers (
+    id TEXT PRIMARY KEY,
+    question_id TEXT,
+    job_id TEXT NOT NULL,
+    step TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    prompt TEXT NOT NULL DEFAULT '',
+    options_json TEXT NOT NULL DEFAULT '[]',
+    source_json TEXT NOT NULL DEFAULT '{}',
+    answer_text TEXT NOT NULL,
+    part_numbers_json TEXT NOT NULL DEFAULT '[]',
+    project_hint TEXT NOT NULL DEFAULT '',
+    task_hint TEXT NOT NULL DEFAULT '',
+    device_hint TEXT NOT NULL DEFAULT '',
+    object_hint TEXT NOT NULL DEFAULT '',
+    answered_at REAL NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
 CREATE INDEX IF NOT EXISTS idx_questions_status ON questions(status);
 CREATE INDEX IF NOT EXISTS idx_questions_job ON questions(job_id);
+CREATE INDEX IF NOT EXISTS idx_custom_answers_at ON hitl_custom_answers(answered_at);
 """
 
 
@@ -107,6 +126,25 @@ class Job:
     error: str | None
     created_at: float
     updated_at: float
+
+
+@dataclass
+class CustomAnswer:
+    id: str
+    question_id: str | None
+    job_id: str
+    step: str
+    title: str
+    prompt: str
+    options: list[str]
+    source: dict
+    answer_text: str
+    part_numbers: list[str]
+    project_hint: str
+    task_hint: str
+    device_hint: str
+    object_hint: str
+    answered_at: float
 
 
 @dataclass
@@ -513,11 +551,52 @@ def get_job(job_id: str, *, path: Path | str | None = None) -> Job | None:
     return _job_from_row(row) if row else None
 
 
+def get_adjacent_job_ids(
+    job_id: str, *, path: Path | str | None = None
+) -> tuple[str | None, str | None]:
+    """Prev/next job ids in list order (created_at DESC, then id DESC).
+
+    prev = newer / higher in the Jobs list; next = older / lower in the list.
+    """
+    ensure_db(path)
+    with connect(path) as conn:
+        row = conn.execute(
+            "SELECT id, created_at FROM jobs WHERE id = ?", (job_id,)
+        ).fetchone()
+        if row is None:
+            return None, None
+        created_at = row["created_at"]
+        prev = conn.execute(
+            """
+            SELECT id FROM jobs
+            WHERE created_at > ?
+               OR (created_at = ? AND id > ?)
+            ORDER BY created_at ASC, id ASC
+            LIMIT 1
+            """,
+            (created_at, created_at, job_id),
+        ).fetchone()
+        nxt = conn.execute(
+            """
+            SELECT id FROM jobs
+            WHERE created_at < ?
+               OR (created_at = ? AND id < ?)
+            ORDER BY created_at DESC, id DESC
+            LIMIT 1
+            """,
+            (created_at, created_at, job_id),
+        ).fetchone()
+    return (
+        prev["id"] if prev else None,
+        nxt["id"] if nxt else None,
+    )
+
+
 def list_jobs(*, path: Path | str | None = None, limit: int = 50) -> list[Job]:
     ensure_db(path)
     with connect(path) as conn:
         rows = conn.execute(
-            "SELECT * FROM jobs ORDER BY created_at DESC LIMIT ?",
+            "SELECT * FROM jobs ORDER BY created_at DESC, id DESC LIMIT ?",
             (limit,),
         ).fetchall()
     return [_job_from_row(r) for r in rows]
@@ -725,6 +804,243 @@ def answer_question(
             WHERE id = ? AND status = 'pending'
             """,
             (answer_text, mode, answer_index, now, question_id),
+        )
+    out = get_question(question_id, path=path)
+    assert out is not None
+    if mode == "custom":
+        archive_custom_answer(out, path=path)
+    return out
+
+
+def _source_from_question(q: Question) -> dict:
+    src = (q.context or {}).get("source")
+    if isinstance(src, dict) and src:
+        return src
+    ctx = q.context or {}
+    legacy: dict[str, Any] = {}
+    for key in (
+        "contradiction",
+        "contradiction_title",
+        "synergy",
+        "target_part",
+        "question",
+        "open_question",
+        "missing_slot",
+        "source_claim",
+        "open_question_hypothesis",
+        "topology_problem",
+        "problem",
+    ):
+        if ctx.get(key):
+            legacy[key] = ctx[key]
+    if "contradiction_title" in legacy and "contradiction" not in legacy:
+        legacy["contradiction"] = legacy.pop("contradiction_title")
+    if "question" in legacy and "open_question" not in legacy:
+        legacy["open_question"] = legacy.pop("question")
+    if "problem" in legacy and "topology_problem" not in legacy:
+        legacy["topology_problem"] = legacy.pop("problem")
+    return legacy
+
+
+def archive_custom_answer(
+    q: Question, *, path: Path | str | None = None
+) -> None:
+    """Persist a user-typed HITL answer into the durable archive."""
+    if q.answer_mode != "custom" or not (q.answer_text or "").strip():
+        return
+    db_path = Path(path or DEFAULT_DB)
+    now = q.answered_at or _now()
+    with connect(db_path) as conn:
+        if q.id:
+            existing = conn.execute(
+                "SELECT id FROM hitl_custom_answers WHERE question_id = ?",
+                (q.id,),
+            ).fetchone()
+            if existing:
+                return
+        job_row = conn.execute(
+            "SELECT * FROM jobs WHERE id = ?", (q.job_id,)
+        ).fetchone()
+        part_numbers: list[str] = []
+        project = task = device = obj = ""
+        if job_row is not None:
+            part_numbers = json.loads(job_row["part_numbers_json"] or "[]")
+            project = job_row["project_hint"] or ""
+            task = job_row["task_hint"] or ""
+            device = job_row["device_hint"] or ""
+            obj = job_row["object_hint"] or ""
+        conn.execute(
+            """
+            INSERT INTO hitl_custom_answers (
+                id, question_id, job_id, step, title, prompt, options_json,
+                source_json, answer_text, part_numbers_json, project_hint,
+                task_hint, device_hint, object_hint, answered_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                str(uuid.uuid4()),
+                q.id,
+                q.job_id,
+                q.step,
+                q.title or "",
+                q.prompt or "",
+                json.dumps(q.options or [], ensure_ascii=False),
+                json.dumps(_source_from_question(q), ensure_ascii=False),
+                q.answer_text.strip(),
+                json.dumps(part_numbers, ensure_ascii=False),
+                project,
+                task,
+                device,
+                obj,
+                now,
+            ),
+        )
+
+
+def backfill_custom_answers(path: Path | str | None = None) -> int:
+    """Copy existing custom answers from questions into the archive (once each)."""
+    db_path = Path(path or DEFAULT_DB)
+    with connect(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT * FROM questions
+            WHERE status = 'answered' AND answer_mode = 'custom'
+              AND answer_text IS NOT NULL AND TRIM(answer_text) != ''
+            ORDER BY COALESCE(answered_at, created_at) ASC
+            """
+        ).fetchall()
+    n = 0
+    for row in rows:
+        q = _question_from_row(row)
+        with connect(db_path) as conn:
+            exists = conn.execute(
+                "SELECT 1 FROM hitl_custom_answers WHERE question_id = ?",
+                (q.id,),
+            ).fetchone()
+        if exists:
+            continue
+        archive_custom_answer(q, path=db_path)
+        n += 1
+    return n
+
+
+def list_custom_answers(
+    *, path: Path | str | None = None, limit: int = 200
+) -> list[CustomAnswer]:
+    ensure_db(path)
+    with connect(path) as conn:
+        rows = conn.execute(
+            """
+            SELECT * FROM hitl_custom_answers
+            ORDER BY answered_at DESC
+            LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+    out: list[CustomAnswer] = []
+    for row in rows:
+        out.append(
+            CustomAnswer(
+                id=row["id"],
+                question_id=row["question_id"],
+                job_id=row["job_id"],
+                step=row["step"],
+                title=row["title"] or "",
+                prompt=row["prompt"] or "",
+                options=json.loads(row["options_json"] or "[]"),
+                source=json.loads(row["source_json"] or "{}"),
+                answer_text=row["answer_text"],
+                part_numbers=json.loads(row["part_numbers_json"] or "[]"),
+                project_hint=row["project_hint"] or "",
+                task_hint=row["task_hint"] or "",
+                device_hint=row["device_hint"] or "",
+                object_hint=row["object_hint"] or "",
+                answered_at=row["answered_at"],
+            )
+        )
+    return out
+
+
+def delete_questions_for_job(job_id: str, *, path: Path | str | None = None) -> list[str]:
+    """Delete all questions for a job. Returns deleted question ids."""
+    ensure_db(path)
+    # Archive any custom answers still only living on the questions rows
+    with connect(path) as conn:
+        rows = conn.execute(
+            """
+            SELECT * FROM questions
+            WHERE job_id = ? AND status = 'answered' AND answer_mode = 'custom'
+            """,
+            (job_id,),
+        ).fetchall()
+    for row in rows:
+        archive_custom_answer(_question_from_row(row), path=path)
+    with connect(path) as conn:
+        rows = conn.execute(
+            "SELECT id FROM questions WHERE job_id = ?", (job_id,)
+        ).fetchall()
+        ids = [r["id"] for r in rows]
+        conn.execute("DELETE FROM questions WHERE job_id = ?", (job_id,))
+    return ids
+
+
+def cancel_job(job_id: str, *, path: Path | str | None = None) -> list[str]:
+    """Mark job cancelled and drop its questions. Returns deleted question ids."""
+    ids = delete_questions_for_job(job_id, path=path)
+    update_job(job_id, status="cancelled", error=None, path=path)
+    return ids
+
+
+def restart_job(job_id: str, *, path: Path | str | None = None) -> list[str]:
+    """Drop questions/artifacts/state and re-queue the job. Returns deleted question ids."""
+    ensure_db(path)
+    ids = delete_questions_for_job(job_id, path=path)
+    with connect(path) as conn:
+        conn.execute("DELETE FROM job_artifacts WHERE job_id = ?", (job_id,))
+        conn.execute(
+            """
+            UPDATE jobs SET status = 'queued', state_json = NULL, error = NULL,
+                updated_at = ?
+            WHERE id = ?
+            """,
+            (_now(), job_id),
+        )
+    return ids
+
+
+def update_question_content(
+    question_id: str,
+    *,
+    title: str | None = None,
+    prompt: str | None = None,
+    options: list[str] | None = None,
+    context: dict | None = None,
+    path: Path | str | None = None,
+) -> Question:
+    q = get_question(question_id, path=path)
+    if q is None:
+        raise ValueError(f"question not found: {question_id}")
+    fields: list[str] = []
+    values: list[Any] = []
+    if title is not None:
+        fields.append("title = ?")
+        values.append(title)
+    if prompt is not None:
+        fields.append("prompt = ?")
+        values.append(prompt)
+    if options is not None:
+        fields.append("options_json = ?")
+        values.append(json.dumps(options, ensure_ascii=False))
+    if context is not None:
+        fields.append("context_json = ?")
+        values.append(json.dumps(context, ensure_ascii=False))
+    if not fields:
+        return q
+    values.append(question_id)
+    with connect(path) as conn:
+        conn.execute(
+            f"UPDATE questions SET {', '.join(fields)} WHERE id = ?",
+            values,
         )
     out = get_question(question_id, path=path)
     assert out is not None
