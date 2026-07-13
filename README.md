@@ -1,7 +1,7 @@
 # Agentic PCB storyteller
 
 I decided to build a portfolio of my hardware designs. After all, I spent years working as an electronics engineer and completed a lot of interesting projects. The photos survived. The descriptions... not so much.
-Continue: [Part 1](https://www.linkedin.com/posts/teterevlev_hardwareengineering-embeddedai-langgraph-activity-7480636931098333184-aY72), [Part2](https://www.linkedin.com/posts/teterevlev_part-two-the-first-complete-content-generation-activity-7481199939977633792-Zypm), [Part3](https://www.linkedin.com/posts/teterevlev_part-three-at-first-glance-the-results-activity-7481760426708549632-Em8n), Part 4
+Continue: [Part 1](https://www.linkedin.com/posts/teterevlev_hardwareengineering-embeddedai-langgraph-activity-7480636931098333184-aY72), [Part2](https://www.linkedin.com/posts/teterevlev_part-two-the-first-complete-content-generation-activity-7481199939977633792-Zypm), [Part3](https://www.linkedin.com/posts/teterevlev_part-three-at-first-glance-the-results-activity-7481760426708549632-Em8n), [Part 4](https://www.linkedin.com/posts/teterevlev_i-started-wondering-how-i-would-write-descriptions-share-7482223158176145408-hN1i/)
 
 ![Agents Diagram](./pic/diagram.png)
 
